@@ -1,0 +1,11 @@
+// Minimal Velociraptor API service definition for n8n gRPC node
+syntax = "proto3";
+
+package proto;
+
+import "vql.proto";
+
+service API {
+  // Execute VQL query, streams back response rows
+  rpc Query (VQLCollectorArgs) returns (stream VQLResponse) {}
+}
