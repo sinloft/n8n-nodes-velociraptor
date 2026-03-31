@@ -3,13 +3,40 @@
   "version": "0.1.0",
   "description": "n8n community node for Velociraptor DFIR platform via gRPC API",
   "keywords": [
-    "n8n-community-node-package"
+    "n8n-community-node-package",
+    "n8n",
+    "velociraptor",
+    "dfir",
+    "grpc",
+    "security",
+    "forensics"
   ],
   "license": "MIT",
   "author": {
-    "name": "n8n-nodes-velociraptor"
+    "name": "Chris",
+    "email": "YOUR_EMAIL@example.com"
+  },
+  "homepage": "https://github.com/YOUR_GITHUB_USERNAME/n8n-nodes-velociraptor",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YOUR_GITHUB_USERNAME/n8n-nodes-velociraptor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YOUR_GITHUB_USERNAME/n8n-nodes-velociraptor/issues"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   },
   "main": "index.js",
+  "files": [
+    "dist",
+    "nodes",
+    "credentials",
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc && cp -r nodes/Velociraptor/proto dist/nodes/Velociraptor/",
     "prepare": "npm run build",
