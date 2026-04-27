@@ -14,15 +14,15 @@
   "license": "MIT",
   "author": {
     "name": "Chris",
-    "email": "YOUR_EMAIL@example.com"
+    "email": "sinloft@protonmail.com"
   },
-  "homepage": "https://github.com/YOUR_GITHUB_USERNAME/n8n-nodes-velociraptor",
+  "homepage": "https://github.com/sinloft/n8n-nodes-velociraptor",
   "repository": {
     "type": "git",
-    "url": "https://github.com/YOUR_GITHUB_USERNAME/n8n-nodes-velociraptor.git"
+    "url": "git+https://github.com/sinloft/n8n-nodes-velociraptor.git"
   },
   "bugs": {
-    "url": "https://github.com/YOUR_GITHUB_USERNAME/n8n-nodes-velociraptor/issues"
+    "url": "https://github.com/sinloft/n8n-nodes-velociraptor/issues"
   },
   "engines": {
     "node": ">=18.0.0"
