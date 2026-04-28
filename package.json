@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-velociraptor",
-  "version": "0.1.0",
-  "description": "n8n community node for Velociraptor DFIR platform via gRPC API",
+  "version": "0.1.1",
+  "description": "⚠️ AI-GENERATED — has known bugs, NOT production-ready. n8n community node for Velociraptor DFIR platform via gRPC API",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
@@ -38,7 +38,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc && cp -r nodes/Velociraptor/proto dist/nodes/Velociraptor/",
+    "build": "tsc && cp -r nodes/Velociraptor/proto dist/nodes/Velociraptor/ && cp nodes/Velociraptor/velociraptor.svg dist/nodes/Velociraptor/",
     "prepare": "npm run build",
     "dev": "tsc --watch"
   },

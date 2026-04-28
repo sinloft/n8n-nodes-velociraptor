@@ -313,7 +313,7 @@ export class Velociraptor implements INodeType {
             vql =
               `SELECT client_id, os_info.hostname AS hostname, os_info.system AS os, ` +
               `last_seen_at, labels FROM clients() ` +
-              `WHERE last_seen_at > now() - ${lastSeenSeconds}`;
+              `WHERE last_seen_at > (now() - ${lastSeenSeconds}) * 1000000`;
           } else {
             vql =
               `SELECT client_id, os_info.hostname AS hostname, os_info.system AS os, ` +

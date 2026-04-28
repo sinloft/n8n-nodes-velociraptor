@@ -1,5 +1,8 @@
 # n8n-nodes-velociraptor
 
+> **⚠️ WARNING: AI-GENERATED CODE — NOT PRODUCTION-READY**
+> This package was generated with AI assistance and is known to contain bugs. It is provided as-is for experimental and testing purposes only. Do NOT use in production environments. No support or warranty is provided.
+
 An [n8n](https://n8n.io) community node for interacting with the [Velociraptor](https://docs.velociraptor.app) DFIR platform via its gRPC API.
 
 ## Features
