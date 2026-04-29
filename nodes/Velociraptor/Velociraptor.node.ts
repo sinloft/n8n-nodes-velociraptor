@@ -271,9 +271,9 @@ export class Velociraptor implements INodeType {
             operation: ['getFlowResults'],
           },
         },
-        default: 'Custom.BrowserExtensions/BrowserExtensions',
+        default: '',
         description:
-          'Artifact source path for results (ArtifactName/SourceName). Leave blank to use artifact name without source suffix.',
+          'Artifact source path for results (e.g. ArtifactName/SourceName). Leave blank to retrieve results from all artifact sources in the flow.',
       },
     ],
   };
@@ -382,14 +382,36 @@ export class Velociraptor implements INodeType {
           const flowId = this.getNodeParameter('flowId', i) as string;
           const artifactSource = (this.getNodeParameter('artifactSource', i) as string).trim();
 
-          const vql =
-            `SELECT * FROM source(` +
-            `client_id=${JSON.stringify(clientId)}, ` +
-            `flow_id=${JSON.stringify(flowId)}` +
-            (artifactSource ? `, artifact=${JSON.stringify(artifactSource)}` : '') +
-            `)`;
+          if (artifactSource) {
+            const vql =
+              `SELECT * FROM source(` +
+              `client_id=${JSON.stringify(clientId)}, ` +
+              `flow_id=${JSON.stringify(flowId)}, ` +
+              `artifact=${JSON.stringify(artifactSource)}` +
+              `)`;
+            rows = await runVQL(config, vql);
+          } else {
+            // No artifact source specified — discover all sources from the flow then query each
+            const flowVql =
+              `SELECT artifacts_with_results FROM flows(` +
+              `client_id=${JSON.stringify(clientId)}, ` +
+              `flow_id=${JSON.stringify(flowId)}` +
+              `)`;
+            const flowResult = await runVQL(config, flowVql);
+            const artifactSources = (flowResult[0]?.artifacts_with_results as string[]) || [];
 
-          rows = await runVQL(config, vql);
+            rows = [];
+            for (const src of artifactSources) {
+              const srcVql =
+                `SELECT * FROM source(` +
+                `client_id=${JSON.stringify(clientId)}, ` +
+                `flow_id=${JSON.stringify(flowId)}, ` +
+                `artifact=${JSON.stringify(src)}` +
+                `)`;
+              const srcRows = await runVQL(config, srcVql);
+              rows.push(...srcRows);
+            }
+          }
         } else {
           throw new NodeOperationError(this.getNode(), `Unknown operation: ${operation}`);
         }
