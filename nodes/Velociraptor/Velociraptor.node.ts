@@ -1,4 +1,5 @@
 import {
+  IBinaryData,
   IDataObject,
   IExecuteFunctions,
   INodeExecutionData,
@@ -8,8 +9,9 @@ import {
 } from 'n8n-workflow';
 
 import * as grpc from '@grpc/grpc-js';
-import * as protoLoader from '@grpc/proto-loader';
+import * as https from 'https';
 import * as path from 'path';
+import * as protoLoader from '@grpc/proto-loader';
 import * as yaml from 'js-yaml';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -53,7 +55,6 @@ function loadConfig(credentials: Record<string, unknown>): VelociraptorConfig {
 
 function runVQL(config: VelociraptorConfig, vqlQuery: string): Promise<VQLRow[]> {
   return new Promise((resolve, reject) => {
-    // Load proto definitions from bundled proto files
     const protoDir = path.join(__dirname, 'proto');
     const apiProtoPath = path.join(protoDir, 'api.proto');
 
@@ -74,7 +75,6 @@ function runVQL(config: VelociraptorConfig, vqlQuery: string): Promise<VQLRow[]>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const proto = grpc.loadPackageDefinition(packageDef) as any;
 
-    // Build mTLS credentials
     let sslCreds: grpc.ChannelCredentials;
     try {
       sslCreds = grpc.credentials.createSsl(
@@ -123,6 +123,42 @@ function runVQL(config: VelociraptorConfig, vqlQuery: string): Promise<VQLRow[]>
   });
 }
 
+// ── HTTPS file downloader (mTLS) ──────────────────────────────────────────────
+
+function downloadVFSFile(
+  config: VelociraptorConfig,
+  host: string,
+  port: number,
+  clientId: string,
+  vfsPath: string,
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const reqOpts: https.RequestOptions = {
+      hostname: host,
+      port,
+      path: `/api/v1/DownloadVFSFile?client_id=${encodeURIComponent(clientId)}&vfs_path=${encodeURIComponent(vfsPath)}&padding=false`,
+      method: 'GET',
+      cert: Buffer.from(config.clientCert),
+      key: Buffer.from(config.clientKey),
+      ca: Buffer.from(config.caCert),
+      rejectUnauthorized: false, // Velociraptor uses VelociraptorServer CN, not IP
+    };
+    const req = https.request(reqOpts, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => resolve(Buffer.concat(chunks)));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+// ── VQL regex escape ──────────────────────────────────────────────────────────
+
+function escapeVQLRegex(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
 // ── Node definition ───────────────────────────────────────────────────────────
 
 export class Velociraptor implements INodeType {
@@ -154,22 +190,34 @@ export class Velociraptor implements INodeType {
         noDataExpression: true,
         options: [
           {
+            name: 'Collect Artifact',
+            value: 'collectArtifact',
+            description: 'Trigger an artifact collection on a specific client',
+            action: 'Collect artifact on a client',
+          },
+          {
+            name: 'Collect VFS File',
+            value: 'collectVFSFile',
+            description: 'Collect a specific file from a client using System.VFS.DownloadFile',
+            action: 'Collect a file from a client',
+          },
+          {
+            name: 'Download Flow File',
+            value: 'downloadFlowFile',
+            description: 'Download file content uploaded by a completed collection flow',
+            action: 'Download uploaded file from a flow',
+          },
+          {
             name: 'Execute VQL',
             value: 'executeVql',
             description: 'Run an arbitrary VQL query and return results',
             action: 'Execute a VQL query',
           },
           {
-            name: 'List Clients',
-            value: 'listClients',
-            description: 'List clients, optionally filtered by last-seen time',
-            action: 'List clients',
-          },
-          {
-            name: 'Collect Artifact',
-            value: 'collectArtifact',
-            description: 'Trigger an artifact collection on a specific client',
-            action: 'Collect artifact on a client',
+            name: 'Get Flow Results',
+            value: 'getFlowResults',
+            description: 'Retrieve results from a completed collection flow',
+            action: 'Get flow results',
           },
           {
             name: 'Get Flow Status',
@@ -178,10 +226,16 @@ export class Velociraptor implements INodeType {
             action: 'Get flow status',
           },
           {
-            name: 'Get Flow Results',
-            value: 'getFlowResults',
-            description: 'Retrieve results from a completed collection flow',
-            action: 'Get flow results',
+            name: 'List Clients',
+            value: 'listClients',
+            description: 'List clients, optionally filtered by last-seen time, hostname, label, or OS',
+            action: 'List clients',
+          },
+          {
+            name: 'List Flow Uploads',
+            value: 'listFlowUploads',
+            description: 'List files uploaded to the server by a completed collection flow',
+            action: 'List uploaded files from a flow',
           },
         ],
         default: 'executeVql',
@@ -192,13 +246,9 @@ export class Velociraptor implements INodeType {
         displayName: 'VQL Query',
         name: 'vql',
         type: 'string',
-        typeOptions: {
-          rows: 6,
-        },
+        typeOptions: { rows: 6 },
         displayOptions: {
-          show: {
-            operation: ['executeVql'],
-          },
+          show: { operation: ['executeVql'] },
         },
         default: 'SELECT * FROM clients() LIMIT 10',
         description: 'VQL query to execute on the Velociraptor server',
@@ -211,69 +261,164 @@ export class Velociraptor implements INodeType {
         name: 'lastSeenSeconds',
         type: 'number',
         displayOptions: {
-          show: {
-            operation: ['listClients'],
-          },
+          show: { operation: ['listClients'] },
         },
         default: 3600,
-        description:
-          'Only return clients seen within this many seconds. Set to 0 for all clients.',
+        description: 'Only return clients seen within this many seconds. Set to 0 for all clients.',
+      },
+      {
+        displayName: 'Hostname Filter',
+        name: 'hostnameFilter',
+        type: 'string',
+        displayOptions: {
+          show: { operation: ['listClients'] },
+        },
+        default: '',
+        placeholder: 'e.g. web-server or web.*prod',
+        description: 'Case-insensitive substring or regex matched against hostname. Leave blank to skip.',
+      },
+      {
+        displayName: 'Label Filter',
+        name: 'labelFilter',
+        type: 'string',
+        displayOptions: {
+          show: { operation: ['listClients'] },
+        },
+        default: '',
+        placeholder: 'e.g. windows-workstation',
+        description: 'Case-insensitive substring or regex matched against client labels. Leave blank to skip.',
+      },
+      {
+        displayName: 'OS Filter',
+        name: 'osFilter',
+        type: 'string',
+        displayOptions: {
+          show: { operation: ['listClients'] },
+        },
+        default: '',
+        placeholder: 'e.g. windows or linux',
+        description: 'Case-insensitive substring or regex matched against OS type. Leave blank to skip.',
       },
 
-      // ── Collect Artifact ─────────────────────────────────────────────────────
+      // ── Shared: Client ID ────────────────────────────────────────────────────
       {
         displayName: 'Client ID',
         name: 'clientId',
         type: 'string',
         displayOptions: {
           show: {
-            operation: ['collectArtifact', 'getFlowStatus', 'getFlowResults'],
+            operation: [
+              'collectArtifact',
+              'collectVFSFile',
+              'downloadFlowFile',
+              'getFlowResults',
+              'getFlowStatus',
+              'listFlowUploads',
+            ],
           },
         },
         default: '',
         description: 'Velociraptor client ID (e.g. C.1234567890abcdef)',
         required: true,
       },
+
+      // ── Collect Artifact ─────────────────────────────────────────────────────
       {
         displayName: 'Artifact Name',
         name: 'artifactName',
         type: 'string',
         displayOptions: {
-          show: {
-            operation: ['collectArtifact'],
-          },
+          show: { operation: ['collectArtifact'] },
         },
         default: 'Custom.BrowserExtensions',
         description: 'Name of the artifact to collect',
         required: true,
       },
+      {
+        displayName: 'Artifact Parameters',
+        name: 'artifactParameters',
+        type: 'string',
+        typeOptions: { rows: 4 },
+        displayOptions: {
+          show: { operation: ['collectArtifact'] },
+        },
+        default: '',
+        placeholder: '{"Path": "C:\\\\Windows\\\\System32\\\\drivers\\\\etc\\\\hosts"}',
+        description:
+          'Optional JSON object of parameters to pass to the artifact. Keys must match the artifact\'s defined parameter names exactly. ' +
+          'Example — System.VFS.DownloadFile: {"Path": "C:\\\\Temp\\\\file.txt"}. ' +
+          'Example — Windows.Search.FileFinder: {"SearchFilesGlob": "C:\\\\Users\\\\**\\\\*.docx"}.',
+      },
 
-      // ── Get Flow Status / Results ─────────────────────────────────────────────
+      // ── Collect VFS File ─────────────────────────────────────────────────────
+      {
+        displayName: 'File Path',
+        name: 'filePath',
+        type: 'string',
+        displayOptions: {
+          show: { operation: ['collectVFSFile'] },
+        },
+        default: '',
+        placeholder: 'e.g. C:\\Windows\\System32\\drivers\\etc\\hosts or /etc/passwd',
+        description: 'Path of the file to collect from the client. Runs System.VFS.DownloadFile with this path.',
+        required: true,
+      },
+
+      // ── Shared: Flow ID ──────────────────────────────────────────────────────
       {
         displayName: 'Flow ID',
         name: 'flowId',
         type: 'string',
         displayOptions: {
           show: {
-            operation: ['getFlowStatus', 'getFlowResults'],
+            operation: [
+              'downloadFlowFile',
+              'getFlowResults',
+              'getFlowStatus',
+              'listFlowUploads',
+            ],
           },
         },
         default: '',
-        description: 'Flow ID returned by Collect Artifact (e.g. F.C123456)',
+        description: 'Flow ID returned by Collect Artifact or Collect VFS File (e.g. F.C123456)',
         required: true,
       },
+
+      // ── Get Flow Results ─────────────────────────────────────────────────────
       {
         displayName: 'Artifact Source',
         name: 'artifactSource',
         type: 'string',
         displayOptions: {
-          show: {
-            operation: ['getFlowResults'],
-          },
+          show: { operation: ['getFlowResults'] },
         },
         default: '',
         description:
           'Artifact source path for results (e.g. ArtifactName/SourceName). Leave blank to retrieve results from all artifact sources in the flow.',
+      },
+
+      // ── Download Flow File ───────────────────────────────────────────────────
+      {
+        displayName: 'File Path Filter',
+        name: 'filePathFilter',
+        type: 'string',
+        displayOptions: {
+          show: { operation: ['downloadFlowFile'] },
+        },
+        default: '',
+        placeholder: 'e.g. /etc/passwd or C:\\Windows\\file.txt',
+        description:
+          'Only download this specific uploaded file path. Leave blank to download all files uploaded by the flow.',
+      },
+      {
+        displayName: 'HTTP API Port',
+        name: 'httpApiPort',
+        type: 'number',
+        displayOptions: {
+          show: { operation: ['downloadFlowFile'] },
+        },
+        default: 8443,
+        description: 'Velociraptor HTTPS API port used to download file content (default: 8443).',
       },
     ],
   };
@@ -295,7 +440,8 @@ export class Velociraptor implements INodeType {
     const returnData: INodeExecutionData[] = [];
 
     for (let i = 0; i < items.length; i++) {
-      let rows: VQLRow[];
+      let rows: VQLRow[] = [];
+      let binaryItems: INodeExecutionData[] | null = null;
 
       try {
         // ── Execute VQL ────────────────────────────────────────────────────────
@@ -307,19 +453,28 @@ export class Velociraptor implements INodeType {
         // ── List Clients ───────────────────────────────────────────────────────
         else if (operation === 'listClients') {
           const lastSeenSeconds = this.getNodeParameter('lastSeenSeconds', i) as number;
+          const hostnameFilter = (this.getNodeParameter('hostnameFilter', i) as string).trim();
+          const labelFilter = (this.getNodeParameter('labelFilter', i) as string).trim();
+          const osFilter = (this.getNodeParameter('osFilter', i) as string).trim();
 
-          let vql: string;
+          const conditions: string[] = [];
           if (lastSeenSeconds > 0) {
-            vql =
-              `SELECT client_id, os_info.hostname AS hostname, os_info.system AS os, ` +
-              `last_seen_at, labels FROM clients() ` +
-              `WHERE last_seen_at > (now() - ${lastSeenSeconds}) * 1000000`;
-          } else {
-            vql =
-              `SELECT client_id, os_info.hostname AS hostname, os_info.system AS os, ` +
-              `last_seen_at, labels FROM clients()`;
+            conditions.push(`last_seen_at > (now() - ${lastSeenSeconds}) * 1000000`);
+          }
+          if (hostnameFilter) {
+            conditions.push(`os_info.hostname =~ "(?i)${escapeVQLRegex(hostnameFilter)}"`);
+          }
+          if (labelFilter) {
+            conditions.push(`labels =~ "(?i)${escapeVQLRegex(labelFilter)}"`);
+          }
+          if (osFilter) {
+            conditions.push(`os_info.system =~ "(?i)${escapeVQLRegex(osFilter)}"`);
           }
 
+          const whereClause = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
+          const vql =
+            `SELECT client_id, os_info.hostname AS hostname, os_info.system AS os, ` +
+            `last_seen_at, labels FROM clients()${whereClause}`;
           rows = await runVQL(config, vql);
         }
 
@@ -327,29 +482,73 @@ export class Velociraptor implements INodeType {
         else if (operation === 'collectArtifact') {
           const clientId = this.getNodeParameter('clientId', i) as string;
           const artifactName = this.getNodeParameter('artifactName', i) as string;
+          const artifactParamsRaw = (this.getNodeParameter('artifactParameters', i, '') as string).trim();
 
-          const vql =
-            `SELECT collect_client(` +
-            `client_id=${JSON.stringify(clientId)}, ` +
-            `artifacts=[${JSON.stringify(artifactName)}]` +
-            `) AS Flow FROM scope()`;
+          let vql: string;
+          if (artifactParamsRaw) {
+            let params: Record<string, unknown>;
+            try {
+              params = JSON.parse(artifactParamsRaw);
+            } catch {
+              throw new NodeOperationError(
+                this.getNode(),
+                'Artifact Parameters must be valid JSON — e.g. {"Path": "C:\\\\Temp\\\\file.txt"}',
+              );
+            }
+            // spec=parse_json(data=...) safely passes arbitrary params without VQL dict escaping
+            const specJson = JSON.stringify({ [artifactName]: params });
+            vql =
+              `SELECT collect_client(` +
+              `client_id=${JSON.stringify(clientId)}, ` +
+              `artifacts=[${JSON.stringify(artifactName)}], ` +
+              `spec=parse_json(data=${JSON.stringify(specJson)})) AS Flow FROM scope()`;
+          } else {
+            vql =
+              `SELECT collect_client(` +
+              `client_id=${JSON.stringify(clientId)}, ` +
+              `artifacts=[${JSON.stringify(artifactName)}]` +
+              `) AS Flow FROM scope()`;
+          }
 
           const result = await runVQL(config, vql);
           const flow = result[0]?.Flow as Record<string, unknown> | undefined;
           if (!flow?.flow_id) {
-            throw new Error(
-              `collect_client returned no flow_id. Response: ${JSON.stringify(result)}`,
-            );
+            throw new Error(`collect_client returned no flow_id. Response: ${JSON.stringify(result)}`);
           }
 
-          rows = [
-            {
-              client_id: clientId,
-              flow_id: flow.flow_id as string,
-              artifact: artifactName,
-              state: (flow.state as string) || 'RUNNING',
-            },
-          ];
+          rows = [{
+            client_id: clientId,
+            flow_id: flow.flow_id as string,
+            artifact: artifactName,
+            state: (flow.state as string) || 'RUNNING',
+          }];
+        }
+
+        // ── Collect VFS File ───────────────────────────────────────────────────
+        else if (operation === 'collectVFSFile') {
+          const clientId = this.getNodeParameter('clientId', i) as string;
+          const filePath = this.getNodeParameter('filePath', i) as string;
+
+          const specJson = JSON.stringify({ 'System.VFS.DownloadFile': { Path: filePath } });
+          const vql =
+            `SELECT collect_client(` +
+            `client_id=${JSON.stringify(clientId)}, ` +
+            `artifacts=["System.VFS.DownloadFile"], ` +
+            `spec=parse_json(data=${JSON.stringify(specJson)})) AS Flow FROM scope()`;
+
+          const result = await runVQL(config, vql);
+          const flow = result[0]?.Flow as Record<string, unknown> | undefined;
+          if (!flow?.flow_id) {
+            throw new Error(`collect_client returned no flow_id. Response: ${JSON.stringify(result)}`);
+          }
+
+          rows = [{
+            client_id: clientId,
+            flow_id: flow.flow_id as string,
+            artifact: 'System.VFS.DownloadFile',
+            file_path: filePath,
+            state: (flow.state as string) || 'RUNNING',
+          }];
         }
 
         // ── Get Flow Status ────────────────────────────────────────────────────
@@ -368,11 +567,7 @@ export class Velociraptor implements INodeType {
           if (!result.length) {
             rows = [{ client_id: clientId, flow_id: flowId, state: 'NOT_FOUND' }];
           } else {
-            rows = result.map((r) => ({
-              client_id: clientId,
-              flow_id: flowId,
-              ...r,
-            }));
+            rows = result.map((r) => ({ client_id: clientId, flow_id: flowId, ...r }));
           }
         }
 
@@ -391,7 +586,7 @@ export class Velociraptor implements INodeType {
               `)`;
             rows = await runVQL(config, vql);
           } else {
-            // No artifact source specified — discover all sources from the flow then query each
+            // Discover all artifact sources from the flow then query each
             const flowVql =
               `SELECT artifacts_with_results FROM flows(` +
               `client_id=${JSON.stringify(clientId)}, ` +
@@ -412,6 +607,87 @@ export class Velociraptor implements INodeType {
               rows.push(...srcRows);
             }
           }
+        }
+
+        // ── List Flow Uploads ──────────────────────────────────────────────────
+        else if (operation === 'listFlowUploads') {
+          const clientId = this.getNodeParameter('clientId', i) as string;
+          const flowId = this.getNodeParameter('flowId', i) as string;
+
+          const vql =
+            `SELECT Path, Name, Size, StoredSize, Type, Sha256, Md5 ` +
+            `FROM uploads(` +
+            `client_id=${JSON.stringify(clientId)}, ` +
+            `flow_id=${JSON.stringify(flowId)}` +
+            `)`;
+
+          const result = await runVQL(config, vql);
+          rows = result.length
+            ? result.map((r) => ({ client_id: clientId, flow_id: flowId, ...r }))
+            : [{ client_id: clientId, flow_id: flowId, message: 'No uploaded files found' }];
+        }
+
+        // ── Download Flow File ─────────────────────────────────────────────────
+        else if (operation === 'downloadFlowFile') {
+          const clientId = this.getNodeParameter('clientId', i) as string;
+          const flowId = this.getNodeParameter('flowId', i) as string;
+          const filePathFilter = (this.getNodeParameter('filePathFilter', i, '') as string).trim();
+          const httpApiPort = this.getNodeParameter('httpApiPort', i, 8443) as number;
+
+          const uploadsVql =
+            `SELECT Path, Name, Size, Type, Sha256, Md5 ` +
+            `FROM uploads(` +
+            `client_id=${JSON.stringify(clientId)}, ` +
+            `flow_id=${JSON.stringify(flowId)}` +
+            `)`;
+          const uploads = await runVQL(config, uploadsVql);
+          const filtered = filePathFilter
+            ? uploads.filter((u) => u.Path === filePathFilter)
+            : uploads;
+
+          // Host is the gRPC connection string host component
+          const grpcHost = config.apiConnectionString.split(':')[0];
+          binaryItems = [];
+
+          for (const upload of filtered) {
+            const uploadPath = upload.Path as string;
+            const uploadType = (upload.Type as string) || 'auto';
+            // Normalize Windows backslashes; ensure leading slash
+            const normalizedPath = uploadPath.replace(/\\/g, '/');
+            const vfsPath = `/${uploadType}${normalizedPath.startsWith('/') ? normalizedPath : '/' + normalizedPath}`;
+
+            let fileBuffer: Buffer;
+            try {
+              fileBuffer = await downloadVFSFile(config, grpcHost, httpApiPort, clientId, vfsPath);
+            } catch (err) {
+              throw new NodeOperationError(
+                this.getNode(),
+                `Failed to download ${uploadPath}: ${(err as Error).message}`,
+              );
+            }
+
+            const fileName = path.basename(normalizedPath) || 'downloaded_file';
+            const ext = path.extname(fileName).slice(1);
+
+            const binaryData: IBinaryData = {
+              data: fileBuffer.toString('base64'),
+              mimeType: 'application/octet-stream',
+              fileName,
+              fileExtension: ext || undefined,
+            };
+
+            binaryItems.push({
+              json: {
+                client_id: clientId,
+                flow_id: flowId,
+                path: uploadPath,
+                size: upload.Size,
+                md5: upload.Md5,
+                sha256: upload.Sha256,
+              },
+              binary: { data: binaryData },
+            });
+          }
         } else {
           throw new NodeOperationError(this.getNode(), `Unknown operation: ${operation}`);
         }
@@ -419,12 +695,16 @@ export class Velociraptor implements INodeType {
         if (err instanceof NodeOperationError) throw err;
         throw new NodeOperationError(
           this.getNode(),
-          `Velociraptor gRPC error (item ${i}): ${(err as Error).message}`,
+          `Velociraptor error (item ${i}): ${(err as Error).message}`,
           { description: (err as Error).stack },
         );
       }
 
-      returnData.push(...rows.map((row) => ({ json: row })));
+      if (binaryItems !== null) {
+        returnData.push(...binaryItems);
+      } else {
+        returnData.push(...rows.map((row) => ({ json: row })));
+      }
     }
 
     return [returnData];
