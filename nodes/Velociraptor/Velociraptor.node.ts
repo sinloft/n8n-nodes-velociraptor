@@ -21,6 +21,8 @@ interface VelociraptorConfig {
   caCert: string;
   clientCert: string;
   clientKey: string;
+  httpApiUsername?: string;
+  httpApiPassword?: string;
 }
 
 type VQLRow = IDataObject;
@@ -40,6 +42,8 @@ function loadConfig(credentials: Record<string, unknown>): VelociraptorConfig {
       caCert: parsed.ca_certificate || '',
       clientCert: parsed.client_cert || '',
       clientKey: parsed.client_private_key || '',
+      httpApiUsername: (credentials.httpApiUsername as string) || undefined,
+      httpApiPassword: (credentials.httpApiPassword as string) || undefined,
     };
   }
 
@@ -48,6 +52,8 @@ function loadConfig(credentials: Record<string, unknown>): VelociraptorConfig {
     caCert: credentials.caCert as string,
     clientCert: credentials.clientCert as string,
     clientKey: credentials.clientKey as string,
+    httpApiUsername: (credentials.httpApiUsername as string) || undefined,
+    httpApiPassword: (credentials.httpApiPassword as string) || undefined,
   };
 }
 
@@ -123,7 +129,7 @@ function runVQL(config: VelociraptorConfig, vqlQuery: string): Promise<VQLRow[]>
   });
 }
 
-// ── HTTPS file downloader (mTLS) ──────────────────────────────────────────────
+// ── HTTPS file downloader (GUI Basic auth) ────────────────────────────────────
 
 function downloadVFSFile(
   config: VelociraptorConfig,
@@ -133,15 +139,19 @@ function downloadVFSFile(
   vfsPath: string,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
+    const headers: Record<string, string> = {};
+    if (config.httpApiUsername) {
+      const creds = Buffer.from(`${config.httpApiUsername}:${config.httpApiPassword || ''}`).toString('base64');
+      headers['Authorization'] = `Basic ${creds}`;
+    }
     const reqOpts: https.RequestOptions = {
       hostname: host,
       port,
       path: `/api/v1/DownloadVFSFile?client_id=${encodeURIComponent(clientId)}&vfs_path=${encodeURIComponent(vfsPath)}&padding=false`,
       method: 'GET',
-      cert: Buffer.from(config.clientCert),
-      key: Buffer.from(config.clientKey),
+      headers,
       ca: Buffer.from(config.caCert),
-      rejectUnauthorized: false, // Velociraptor uses VelociraptorServer CN, not IP
+      rejectUnauthorized: false,
     };
     const req = https.request(reqOpts, (res) => {
       const chunks: Buffer[] = [];
@@ -529,7 +539,11 @@ export class Velociraptor implements INodeType {
           const clientId = this.getNodeParameter('clientId', i) as string;
           const filePath = this.getNodeParameter('filePath', i) as string;
 
-          const specJson = JSON.stringify({ 'System.VFS.DownloadFile': { Path: filePath } });
+          // Modern Velociraptor clients use stat(filename=Components) not stat(filename=Path),
+          // so we must pass both. Components is a json_array param: split path on '/' into parts.
+          const pathParts = filePath.replace(/\\/g, '/').split('/');
+          const components = JSON.stringify(pathParts);
+          const specJson = JSON.stringify({ 'System.VFS.DownloadFile': { Path: filePath, Components: components } });
           const vql =
             `SELECT collect_client(` +
             `client_id=${JSON.stringify(clientId)}, ` +
@@ -614,8 +628,10 @@ export class Velociraptor implements INodeType {
           const clientId = this.getNodeParameter('clientId', i) as string;
           const flowId = this.getNodeParameter('flowId', i) as string;
 
+          // uploads() returns: client_path, file_size, uploaded_size, _accessor, vfs_path
           const vql =
-            `SELECT Path, Name, Size, StoredSize, Type, Sha256, Md5 ` +
+            `SELECT client_path AS Path, basename(path=client_path) AS Name, ` +
+            `file_size AS Size, uploaded_size AS StoredSize, _accessor AS Type ` +
             `FROM uploads(` +
             `client_id=${JSON.stringify(clientId)}, ` +
             `flow_id=${JSON.stringify(flowId)}` +
@@ -634,8 +650,9 @@ export class Velociraptor implements INodeType {
           const filePathFilter = (this.getNodeParameter('filePathFilter', i, '') as string).trim();
           const httpApiPort = this.getNodeParameter('httpApiPort', i, 8443) as number;
 
+          // uploads() returns: client_path, file_size, _accessor, vfs_path
           const uploadsVql =
-            `SELECT Path, Name, Size, Type, Sha256, Md5 ` +
+            `SELECT client_path AS Path, file_size AS Size, _accessor AS Type, vfs_path AS VfsPath ` +
             `FROM uploads(` +
             `client_id=${JSON.stringify(clientId)}, ` +
             `flow_id=${JSON.stringify(flowId)}` +
@@ -651,10 +668,9 @@ export class Velociraptor implements INodeType {
 
           for (const upload of filtered) {
             const uploadPath = upload.Path as string;
-            const uploadType = (upload.Type as string) || 'auto';
-            // Normalize Windows backslashes; ensure leading slash
-            const normalizedPath = uploadPath.replace(/\\/g, '/');
-            const vfsPath = `/${uploadType}${normalizedPath.startsWith('/') ? normalizedPath : '/' + normalizedPath}`;
+            // vfs_path from uploads() is e.g. "fs:/clients/C.xxx/collections/F.xxx/uploads/file/etc/hostname"
+            // Strip the "fs:" prefix to get the HTTP API path
+            const vfsPath = ((upload.VfsPath as string) || '').replace(/^fs:/, '');
 
             let fileBuffer: Buffer;
             try {
@@ -666,7 +682,7 @@ export class Velociraptor implements INodeType {
               );
             }
 
-            const fileName = path.basename(normalizedPath) || 'downloaded_file';
+            const fileName = path.basename(uploadPath.replace(/\\/g, '/')) || 'downloaded_file';
             const ext = path.extname(fileName).slice(1);
 
             const binaryData: IBinaryData = {
@@ -682,8 +698,6 @@ export class Velociraptor implements INodeType {
                 flow_id: flowId,
                 path: uploadPath,
                 size: upload.Size,
-                md5: upload.Md5,
-                sha256: upload.Sha256,
               },
               binary: { data: binaryData },
             });

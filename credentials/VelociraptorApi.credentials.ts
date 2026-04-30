@@ -98,5 +98,25 @@ export class VelociraptorApi implements ICredentialType {
       },
       description: 'PEM-encoded client private key (kept secret)',
     },
+    // ── HTTP REST API credentials (for downloadFlowFile) ───────────────────────
+    {
+      displayName: 'HTTP API Username',
+      name: 'httpApiUsername',
+      type: 'string',
+      default: '',
+      description:
+        'Velociraptor GUI username for HTTP REST API access (required for downloadFlowFile). ' +
+        'Ensure this user has the administrator role in Velociraptor.',
+    },
+    {
+      displayName: 'HTTP API Password',
+      name: 'httpApiPassword',
+      type: 'string',
+      typeOptions: {
+        password: true,
+      },
+      default: '',
+      description: 'Velociraptor GUI password for HTTP REST API Basic auth (required for downloadFlowFile)',
+    },
   ];
 }
