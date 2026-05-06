@@ -163,8 +163,10 @@ function downloadViaGRPC(
     let offset = 0;
 
     function fetchChunk(): void {
+      // client_id must be empty: passing it causes Velociraptor to prepend 'clients/C.xxx/'
+      // which doubles the path since vfs_path from uploads() already contains 'clients/C.xxx'.
       client.VFSGetBuffer(
-        { client_id: clientId, components, offset: String(offset), length: CHUNK, org_id: '' },
+        { client_id: '', components, offset: String(offset), length: CHUNK, org_id: '' },
         (err: Error | null, response: { data?: Buffer | string }) => {
           if (err) {
             try { client.close(); } catch { /* ignore */ }
