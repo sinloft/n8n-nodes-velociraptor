@@ -9,7 +9,6 @@ import {
 } from 'n8n-workflow';
 
 import * as grpc from '@grpc/grpc-js';
-import * as https from 'https';
 import * as path from 'path';
 import * as protoLoader from '@grpc/proto-loader';
 import * as yaml from 'js-yaml';
@@ -57,45 +56,57 @@ function loadConfig(credentials: Record<string, unknown>): VelociraptorConfig {
   };
 }
 
+// ── gRPC client factory ────────────────────────────────────────────────────────
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function createGRPCClient(config: VelociraptorConfig): any {
+  const protoDir = path.join(__dirname, 'proto');
+  const apiProtoPath = path.join(protoDir, 'api.proto');
+
+  let packageDef: protoLoader.PackageDefinition;
+  try {
+    packageDef = protoLoader.loadSync(apiProtoPath, {
+      keepCase: true,
+      longs: String,
+      enums: String,
+      defaults: true,
+      oneofs: true,
+      includeDirs: [protoDir],
+    });
+  } catch (err) {
+    throw new Error(`Failed to load proto definitions: ${(err as Error).message}`);
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const proto = grpc.loadPackageDefinition(packageDef) as any;
+
+  let sslCreds: grpc.ChannelCredentials;
+  try {
+    sslCreds = grpc.credentials.createSsl(
+      Buffer.from(config.caCert),
+      Buffer.from(config.clientKey),
+      Buffer.from(config.clientCert),
+    );
+  } catch (err) {
+    throw new Error(`Failed to create SSL credentials: ${(err as Error).message}`);
+  }
+
+  return new proto.proto.API(config.apiConnectionString, sslCreds, {
+    'grpc.ssl_target_name_override': 'VelociraptorServer',
+    'grpc.default_authority': 'VelociraptorServer',
+  });
+}
+
 // ── gRPC VQL executor ─────────────────────────────────────────────────────────
 
 function runVQL(config: VelociraptorConfig, vqlQuery: string): Promise<VQLRow[]> {
   return new Promise((resolve, reject) => {
-    const protoDir = path.join(__dirname, 'proto');
-    const apiProtoPath = path.join(protoDir, 'api.proto');
-
-    let packageDef: protoLoader.PackageDefinition;
+    let client: ReturnType<typeof createGRPCClient>;
     try {
-      packageDef = protoLoader.loadSync(apiProtoPath, {
-        keepCase: true,
-        longs: String,
-        enums: String,
-        defaults: true,
-        oneofs: true,
-        includeDirs: [protoDir],
-      });
+      client = createGRPCClient(config);
     } catch (err) {
-      return reject(new Error(`Failed to load proto definitions: ${(err as Error).message}`));
+      return reject(err);
     }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const proto = grpc.loadPackageDefinition(packageDef) as any;
-
-    let sslCreds: grpc.ChannelCredentials;
-    try {
-      sslCreds = grpc.credentials.createSsl(
-        Buffer.from(config.caCert),
-        Buffer.from(config.clientKey),
-        Buffer.from(config.clientCert),
-      );
-    } catch (err) {
-      return reject(new Error(`Failed to create SSL credentials: ${(err as Error).message}`));
-    }
-
-    const client = new proto.proto.API(config.apiConnectionString, sslCreds, {
-      'grpc.ssl_target_name_override': 'VelociraptorServer',
-      'grpc.default_authority': 'VelociraptorServer',
-    });
 
     const rows: VQLRow[] = [];
     const call = client.Query({
@@ -129,38 +140,181 @@ function runVQL(config: VelociraptorConfig, vqlQuery: string): Promise<VQLRow[]>
   });
 }
 
-// ── HTTPS file downloader (GUI Basic auth) ────────────────────────────────────
+// ── gRPC VFSGetBuffer file downloader ─────────────────────────────────────────
+// Downloads a single file from the server VFS using the existing mTLS connection.
+// components = vfs_path (from uploads() VQL) stripped of 'fs:' prefix then split on '/'.
+// Reads in 4MB chunks until data.length < requested length (EOF).
 
-function downloadVFSFile(
+function downloadViaGRPC(
   config: VelociraptorConfig,
-  host: string,
-  port: number,
+  components: string[],
   clientId: string,
-  vfsPath: string,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const headers: Record<string, string> = {};
-    if (config.httpApiUsername) {
-      const creds = Buffer.from(`${config.httpApiUsername}:${config.httpApiPassword || ''}`).toString('base64');
-      headers['Authorization'] = `Basic ${creds}`;
+    let client: ReturnType<typeof createGRPCClient>;
+    try {
+      client = createGRPCClient(config);
+    } catch (err) {
+      return reject(err);
     }
-    const reqOpts: https.RequestOptions = {
-      hostname: host,
-      port,
-      path: `/api/v1/DownloadVFSFile?client_id=${encodeURIComponent(clientId)}&vfs_path=${encodeURIComponent(vfsPath)}&padding=false`,
-      method: 'GET',
-      headers,
-      ca: Buffer.from(config.caCert),
-      rejectUnauthorized: false,
-    };
-    const req = https.request(reqOpts, (res) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (chunk: Buffer) => chunks.push(chunk));
-      res.on('end', () => resolve(Buffer.concat(chunks)));
-    });
-    req.on('error', reject);
-    req.end();
+
+    const CHUNK = 4 * 1024 * 1024; // 4 MB
+    const chunks: Buffer[] = [];
+    let offset = 0;
+
+    function fetchChunk(): void {
+      client.VFSGetBuffer(
+        { client_id: clientId, components, offset: String(offset), length: CHUNK, org_id: '' },
+        (err: Error | null, response: { data?: Buffer | string }) => {
+          if (err) {
+            try { client.close(); } catch { /* ignore */ }
+            return reject(err);
+          }
+          const raw = response?.data;
+          const buf: Buffer = Buffer.isBuffer(raw)
+            ? raw
+            : typeof raw === 'string' && raw.length > 0
+              ? Buffer.from(raw, 'base64')
+              : Buffer.alloc(0);
+
+          if (buf.length > 0) {
+            chunks.push(buf);
+            offset += buf.length;
+          }
+
+          if (buf.length < CHUNK) {
+            try { client.close(); } catch { /* ignore */ }
+            resolve(Buffer.concat(chunks));
+          } else {
+            fetchChunk();
+          }
+        },
+      );
+    }
+
+    fetchChunk();
   });
+}
+
+// ── ZipCrypto encrypted ZIP builder ───────────────────────────────────────────
+// Pure TypeScript ZipCrypto (Traditional PKWARE Encryption) ZIP writer.
+// Creates a single-file encrypted ZIP compatible with 7-Zip, WinZip, etc.
+// Convention for malware samples: password = 'infected'
+
+const CRC32_TABLE: Uint32Array = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let j = 0; j < 8; j++) c = c & 1 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32OfBuffer(buf: Buffer): number {
+  let crc = 0xFFFFFFFF;
+  for (const b of buf) crc = (CRC32_TABLE[(crc ^ b) & 0xFF] ^ (crc >>> 8)) >>> 0;
+  return (~crc) >>> 0;
+}
+
+function buildEncryptedZip(filename: string, data: Buffer, password: string): Buffer {
+  const crc = crc32OfBuffer(data);
+
+  let key0 = 305419896, key1 = 591751049, key2 = 878082192;
+
+  function updateKeys(b: number): void {
+    key0 = (CRC32_TABLE[(key0 ^ b) & 0xFF] ^ (key0 >>> 8)) >>> 0;
+    key1 = (Math.imul(((key1 + (key0 & 0xFF)) >>> 0), 134775813) + 1) >>> 0;
+    key2 = (CRC32_TABLE[(key2 ^ (key1 >>> 24)) & 0xFF] ^ (key2 >>> 8)) >>> 0;
+  }
+
+  function streamByte(): number {
+    const t = (key2 | 2) >>> 0;
+    return (Math.imul(t, t ^ 1) >>> 8) & 0xFF;
+  }
+
+  function encryptByte(b: number): number {
+    const eb = b ^ streamByte();
+    updateKeys(b);
+    return eb;
+  }
+
+  for (const c of Buffer.from(password, 'latin1')) updateKeys(c);
+
+  // 12-byte encryption header: 11 random + 1 CRC check byte, all encrypted
+  const hdr = Buffer.alloc(12);
+  for (let i = 0; i < 11; i++) hdr[i] = Math.floor(Math.random() * 256);
+  hdr[11] = (crc >>> 24) & 0xFF;
+  const encHdr = Buffer.from(hdr.map(b => encryptByte(b)));
+  const encData = Buffer.from(data.map(b => encryptByte(b)));
+
+  const compressedSize = encHdr.length + encData.length;
+  const now = new Date();
+  const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) >>> 0;
+  const dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) >>> 0;
+  const fnBytes = Buffer.from(filename, 'utf8');
+  const flags = 0x0009; // encrypted + data-descriptor
+
+  // Local file header (30 + filename)
+  const lfh = Buffer.alloc(30 + fnBytes.length);
+  let p = 0;
+  lfh.writeUInt32LE(0x04034b50, p); p += 4;
+  lfh.writeUInt16LE(20, p); p += 2;
+  lfh.writeUInt16LE(flags, p); p += 2;
+  lfh.writeUInt16LE(0, p); p += 2; // stored (no compression)
+  lfh.writeUInt16LE(dosTime, p); p += 2;
+  lfh.writeUInt16LE(dosDate, p); p += 2;
+  lfh.writeUInt32LE(crc, p); p += 4;
+  lfh.writeUInt32LE(compressedSize, p); p += 4;
+  lfh.writeUInt32LE(data.length, p); p += 4;
+  lfh.writeUInt16LE(fnBytes.length, p); p += 2;
+  lfh.writeUInt16LE(0, p); p += 2;
+  fnBytes.copy(lfh, p);
+
+  // Data descriptor
+  const dd = Buffer.alloc(16);
+  dd.writeUInt32LE(0x08074b50, 0);
+  dd.writeUInt32LE(crc, 4);
+  dd.writeUInt32LE(compressedSize, 8);
+  dd.writeUInt32LE(data.length, 12);
+
+  const cdOffset = lfh.length + encHdr.length + encData.length + dd.length;
+
+  // Central directory header (46 + filename)
+  const cdh = Buffer.alloc(46 + fnBytes.length);
+  p = 0;
+  cdh.writeUInt32LE(0x02014b50, p); p += 4;
+  cdh.writeUInt16LE(20, p); p += 2;
+  cdh.writeUInt16LE(20, p); p += 2;
+  cdh.writeUInt16LE(flags, p); p += 2;
+  cdh.writeUInt16LE(0, p); p += 2;
+  cdh.writeUInt16LE(dosTime, p); p += 2;
+  cdh.writeUInt16LE(dosDate, p); p += 2;
+  cdh.writeUInt32LE(crc, p); p += 4;
+  cdh.writeUInt32LE(compressedSize, p); p += 4;
+  cdh.writeUInt32LE(data.length, p); p += 4;
+  cdh.writeUInt16LE(fnBytes.length, p); p += 2;
+  cdh.writeUInt16LE(0, p); p += 2; // extra
+  cdh.writeUInt16LE(0, p); p += 2; // comment
+  cdh.writeUInt16LE(0, p); p += 2; // disk start
+  cdh.writeUInt16LE(0, p); p += 2; // internal attr
+  cdh.writeUInt32LE(0, p); p += 4; // external attr
+  cdh.writeUInt32LE(0, p); p += 4; // local header offset
+  fnBytes.copy(cdh, p);
+
+  // End of central directory
+  const eocd = Buffer.alloc(22);
+  p = 0;
+  eocd.writeUInt32LE(0x06054b50, p); p += 4;
+  eocd.writeUInt16LE(0, p); p += 2;
+  eocd.writeUInt16LE(0, p); p += 2;
+  eocd.writeUInt16LE(1, p); p += 2;
+  eocd.writeUInt16LE(1, p); p += 2;
+  eocd.writeUInt32LE(cdh.length, p); p += 4;
+  eocd.writeUInt32LE(cdOffset, p); p += 4;
+  eocd.writeUInt16LE(0, p);
+
+  return Buffer.concat([lfh, encHdr, encData, dd, cdh, eocd]);
 }
 
 // ── VQL regex escape ──────────────────────────────────────────────────────────
@@ -214,7 +368,7 @@ export class Velociraptor implements INodeType {
           {
             name: 'Download Flow File',
             value: 'downloadFlowFile',
-            description: 'Download file content uploaded by a completed collection flow',
+            description: 'Download a specific file uploaded by a completed collection flow via gRPC',
             action: 'Download uploaded file from a flow',
           },
           {
@@ -418,17 +572,33 @@ export class Velociraptor implements INodeType {
         default: '',
         placeholder: 'e.g. /etc/passwd or C:\\Windows\\file.txt',
         description:
-          'Only download this specific uploaded file path. Leave blank to download all files uploaded by the flow.',
+          'Download only this specific file path from the flow. Leave blank to download all files uploaded by the flow. ' +
+          'For a single file (e.g. from Collect VFS File), set this to the exact path used during collection.',
       },
       {
-        displayName: 'HTTP API Port',
-        name: 'httpApiPort',
-        type: 'number',
+        displayName: 'Password-Protected ZIP',
+        name: 'passwordProtectedZip',
+        type: 'boolean',
         displayOptions: {
           show: { operation: ['downloadFlowFile'] },
         },
-        default: 8443,
-        description: 'Velociraptor HTTPS API port used to download file content (default: 8443).',
+        default: false,
+        description:
+          'Whether to wrap the downloaded file in a password-protected ZIP archive. ' +
+          'Recommended when downloading suspicious or potentially malicious files for safe handling.',
+      },
+      {
+        displayName: 'ZIP Password',
+        name: 'zipPassword',
+        type: 'string',
+        typeOptions: { password: true },
+        displayOptions: {
+          show: { operation: ['downloadFlowFile'], passwordProtectedZip: [true] },
+        },
+        default: 'infected',
+        description:
+          'Password for the ZIP archive. Convention in malware analysis is "infected". ' +
+          'Uses ZipCrypto (Traditional PKWARE Encryption) — compatible with 7-Zip, WinZip, and most analysis tools.',
       },
     ],
   };
@@ -505,7 +675,6 @@ export class Velociraptor implements INodeType {
                 'Artifact Parameters must be valid JSON — e.g. {"Path": "C:\\\\Temp\\\\file.txt"}',
               );
             }
-            // spec=parse_json(data=...) safely passes arbitrary params without VQL dict escaping
             const specJson = JSON.stringify({ [artifactName]: params });
             vql =
               `SELECT collect_client(` +
@@ -539,8 +708,6 @@ export class Velociraptor implements INodeType {
           const clientId = this.getNodeParameter('clientId', i) as string;
           const filePath = this.getNodeParameter('filePath', i) as string;
 
-          // Modern Velociraptor clients use stat(filename=Components) not stat(filename=Path),
-          // so we must pass both. Components is a json_array param: split path on '/' into parts.
           const pathParts = filePath.replace(/\\/g, '/').split('/');
           const components = JSON.stringify(pathParts);
           const specJson = JSON.stringify({ 'System.VFS.DownloadFile': { Path: filePath, Components: components } });
@@ -600,14 +767,18 @@ export class Velociraptor implements INodeType {
               `)`;
             rows = await runVQL(config, vql);
           } else {
-            // Discover all artifact sources from the flow then query each
             const flowVql =
               `SELECT artifacts_with_results FROM flows(` +
               `client_id=${JSON.stringify(clientId)}, ` +
               `flow_id=${JSON.stringify(flowId)}` +
               `)`;
-            const flowResult = await runVQL(config, flowVql);
-            const artifactSources = (flowResult[0]?.artifacts_with_results as string[]) || [];
+            let artifactSources: string[] = [];
+            for (let attempt = 0; attempt < 5; attempt++) {
+              const flowResult = await runVQL(config, flowVql);
+              artifactSources = (flowResult[0]?.artifacts_with_results as string[]) || [];
+              if (artifactSources.length) break;
+              if (attempt < 4) await new Promise((r) => setTimeout(r, 3000));
+            }
 
             rows = [];
             for (const src of artifactSources) {
@@ -628,7 +799,6 @@ export class Velociraptor implements INodeType {
           const clientId = this.getNodeParameter('clientId', i) as string;
           const flowId = this.getNodeParameter('flowId', i) as string;
 
-          // uploads() returns: client_path, file_size, uploaded_size, _accessor, vfs_path
           const vql =
             `SELECT client_path AS Path, basename(path=client_path) AS Name, ` +
             `file_size AS Size, uploaded_size AS StoredSize, _accessor AS Type ` +
@@ -643,14 +813,17 @@ export class Velociraptor implements INodeType {
             : [{ client_id: clientId, flow_id: flowId, message: 'No uploaded files found' }];
         }
 
-        // ── Download Flow File ─────────────────────────────────────────────────
+        // ── Download Flow File (gRPC VFSGetBuffer) ─────────────────────────────
         else if (operation === 'downloadFlowFile') {
           const clientId = this.getNodeParameter('clientId', i) as string;
           const flowId = this.getNodeParameter('flowId', i) as string;
           const filePathFilter = (this.getNodeParameter('filePathFilter', i, '') as string).trim();
-          const httpApiPort = this.getNodeParameter('httpApiPort', i, 8443) as number;
+          const passwordProtectedZip = this.getNodeParameter('passwordProtectedZip', i, false) as boolean;
+          const zipPassword = passwordProtectedZip
+            ? (this.getNodeParameter('zipPassword', i, 'infected') as string) || 'infected'
+            : '';
 
-          // uploads() returns: client_path, file_size, _accessor, vfs_path
+          // Fetch upload metadata via VQL (vfs_path field is essential for VFSGetBuffer)
           const uploadsVql =
             `SELECT client_path AS Path, file_size AS Size, _accessor AS Type, vfs_path AS VfsPath ` +
             `FROM uploads(` +
@@ -662,34 +835,68 @@ export class Velociraptor implements INodeType {
             ? uploads.filter((u) => u.Path === filePathFilter)
             : uploads;
 
-          // Host is the gRPC connection string host component
-          const grpcHost = config.apiConnectionString.split(':')[0];
+          if (filtered.length === 0) {
+            throw new NodeOperationError(
+              this.getNode(),
+              filePathFilter
+                ? `No uploaded file matches path "${filePathFilter}" in flow ${flowId}. Run List Flow Uploads to see available paths.`
+                : `No uploaded files found in flow ${flowId}.`,
+            );
+          }
+
           binaryItems = [];
 
           for (const upload of filtered) {
             const uploadPath = upload.Path as string;
-            // vfs_path from uploads() is e.g. "fs:/clients/C.xxx/collections/F.xxx/uploads/file/etc/hostname"
-            // Strip the "fs:" prefix to get the HTTP API path
-            const vfsPath = ((upload.VfsPath as string) || '').replace(/^fs:/, '');
 
-            let fileBuffer: Buffer;
-            try {
-              fileBuffer = await downloadVFSFile(config, grpcHost, httpApiPort, clientId, vfsPath);
-            } catch (err) {
+            // vfs_path from uploads(): e.g. "fs:/clients/C.xxx/collections/F.xxx/uploads/file/etc/hostname"
+            // Strip "fs:" prefix then split on '/' for VFSGetBuffer components
+            const rawVfsPath = ((upload.VfsPath as string) || '').replace(/^fs:/, '');
+            const components = rawVfsPath.split('/').filter((s) => s.length > 0);
+
+            if (components.length === 0) {
               throw new NodeOperationError(
                 this.getNode(),
-                `Failed to download ${uploadPath}: ${(err as Error).message}`,
+                `Cannot determine VFS path for ${uploadPath} — vfs_path from uploads() was empty or missing.`,
               );
             }
 
-            const fileName = path.basename(uploadPath.replace(/\\/g, '/')) || 'downloaded_file';
-            const ext = path.extname(fileName).slice(1);
+            let fileBuffer: Buffer;
+            try {
+              fileBuffer = await downloadViaGRPC(config, components, clientId);
+            } catch (err) {
+              throw new NodeOperationError(
+                this.getNode(),
+                `Failed to download ${uploadPath} via gRPC: ${(err as Error).message}`,
+              );
+            }
+
+            const baseName = path.basename(uploadPath.replace(/\\/g, '/')) || 'downloaded_file';
+            const ext = path.extname(baseName).slice(1);
+
+            let outputBuffer: Buffer;
+            let outputName: string;
+            let outputExt: string;
+            let outputMime: string;
+
+            if (passwordProtectedZip) {
+              const zipName = `${baseName}.zip`;
+              outputBuffer = buildEncryptedZip(baseName, fileBuffer, zipPassword);
+              outputName = zipName;
+              outputExt = 'zip';
+              outputMime = 'application/zip';
+            } else {
+              outputBuffer = fileBuffer;
+              outputName = baseName;
+              outputExt = ext || undefined as unknown as string;
+              outputMime = 'application/octet-stream';
+            }
 
             const binaryData: IBinaryData = {
-              data: fileBuffer.toString('base64'),
-              mimeType: 'application/octet-stream',
-              fileName,
-              fileExtension: ext || undefined,
+              data: outputBuffer.toString('base64'),
+              mimeType: outputMime,
+              fileName: outputName,
+              fileExtension: outputExt || undefined,
             };
 
             binaryItems.push({
@@ -698,6 +905,7 @@ export class Velociraptor implements INodeType {
                 flow_id: flowId,
                 path: uploadPath,
                 size: upload.Size,
+                ...(passwordProtectedZip ? { zip_filename: outputName, zip_password: zipPassword } : {}),
               },
               binary: { data: binaryData },
             });
