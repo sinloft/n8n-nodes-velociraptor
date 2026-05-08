@@ -255,7 +255,7 @@ function buildEncryptedZip(filename: string, data: Buffer, password: string): Bu
   const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) >>> 0;
   const dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) >>> 0;
   const fnBytes = Buffer.from(filename, 'utf8');
-  const flags = 0x0009; // encrypted + data-descriptor
+  const flags = 0x0001; // encrypted (no data-descriptor; CRC/sizes known upfront)
 
   // Local file header (30 + filename)
   const lfh = Buffer.alloc(30 + fnBytes.length);
