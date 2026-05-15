@@ -8,9 +8,13 @@ An [n8n](https://n8n.io) community node for interacting with the [Velociraptor](
 ## Features
 
 - **Execute VQL** — Run any Velociraptor Query Language (VQL) query against your server
-- **List Clients** — Retrieve enrolled clients, optionally filtered by last-seen time
-- **Get Flow Status** — Check the status of a collection flow on a client
-- **Get Flow Results** — Retrieve the results of a completed collection flow
+- **List Clients** — Retrieve enrolled clients, optionally filtered by OS, hostname, label, or last-seen time
+- **Collect Artifact** — Trigger an artifact collection on a client with optional JSON parameters
+- **Collect VFS File** — Trigger collection of a specific file path from a client via the VFS
+- **Get Flow Status** — Poll the status of a collection flow until it completes or errors
+- **Get Flow Results** — Retrieve results of a completed flow; returns one item per artifact source with shape `{ artifact, source, result_count, rows }`
+- **List Flow Uploads** — List files uploaded by a VFS collection flow
+- **Download Flow File** — Download an uploaded file from a flow as binary data, optionally filtered by path
 
 ## Prerequisites
 
@@ -69,6 +73,10 @@ Enter the following fields individually:
 | Client Certificate | PEM-encoded client cert |
 | Client Private Key | PEM-encoded client private key |
 
+## Example Workflows
+
+The `workflows/` directory contains four importable n8n workflows demonstrating the main features. See [`workflows/README.md`](workflows/README.md) for import instructions and descriptions.
+
 ## Usage
 
 ### Execute VQL
@@ -85,9 +93,40 @@ LIMIT 10
 
 Lists all enrolled clients. Optionally filter by clients seen within a time window.
 
+### Collect Artifact
+
+Trigger an artifact collection (e.g. `Generic.Client.Info`) on a specific client. Returns a `flow_id` to use with the flow status and results operations.
+
+Optional JSON parameters override artifact defaults:
+
+```json
+{ "Glob": "/home/*/.bash_history" }
+```
+
+### Collect VFS File
+
+Collect a specific file from a client by absolute path (e.g. `/etc/hostname`). Returns a `flow_id` pointing to the upload.
+
 ### Get Flow Status / Get Flow Results
 
 Check on a collection flow or retrieve its results using a `flow_id` (e.g. `F.ABC123`).
+
+`getFlowResults` returns one n8n item per artifact source with the shape:
+
+```json
+{
+  "artifact": "Generic.Client.Info",
+  "source": "Generic.Client.Info/BasicInformation",
+  "result_count": 1,
+  "rows": [{ "... row fields ..." }]
+}
+```
+
+Optionally filter by `artifactSource` — pass `Artifact/Source` for a single source, or just `Artifact` to get all sources under that artifact.
+
+### List Flow Uploads / Download Flow File
+
+After a VFS collection completes, `listFlowUploads` returns the uploaded file paths. `downloadFlowFile` downloads the binary content of an uploaded file and outputs it as a binary item in n8n (ready for the Write Binary File node or HTTP Response). An optional path filter restricts downloads to matching file paths.
 
 ## Compatibility
 
