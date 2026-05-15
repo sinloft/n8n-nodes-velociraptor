@@ -1,0 +1,263 @@
+{
+  "name": "Velociraptor Example 3 \u2014 VFS File Collection and Download",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "velo-test-vfs",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        304
+      ],
+      "id": "webhook"
+    },
+    {
+      "parameters": {
+        "operation": "collectVFSFile",
+        "clientId": "={{ $('Limit \u2014 first linux host').item.json.client_id }}",
+        "filePath": "/etc/hostname"
+      },
+      "name": "collectVFSFile",
+      "type": "n8n-nodes-velociraptor.velociraptor",
+      "typeVersion": 1,
+      "position": [
+        240,
+        304
+      ],
+      "id": "cvfs"
+    },
+    {
+      "parameters": {
+        "amount": 25
+      },
+      "name": "Wait 25s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        304
+      ],
+      "id": "w3"
+    },
+    {
+      "parameters": {
+        "operation": "getFlowStatus",
+        "clientId": "={{ $('collectVFSFile').item.json.client_id }}",
+        "flowId": "={{ $('collectVFSFile').item.json.flow_id }}"
+      },
+      "name": "getFlowStatus (VFS)",
+      "type": "n8n-nodes-velociraptor.velociraptor",
+      "typeVersion": 1,
+      "position": [
+        720,
+        304
+      ],
+      "id": "gs3"
+    },
+    {
+      "parameters": {
+        "operation": "listFlowUploads",
+        "clientId": "={{ $('collectVFSFile').item.json.client_id }}",
+        "flowId": "={{ $('collectVFSFile').item.json.flow_id }}"
+      },
+      "name": "listFlowUploads",
+      "type": "n8n-nodes-velociraptor.velociraptor",
+      "typeVersion": 1,
+      "position": [
+        960,
+        304
+      ],
+      "id": "lfu"
+    },
+    {
+      "parameters": {
+        "operation": "downloadFlowFile",
+        "clientId": "={{ $('collectVFSFile').item.json.client_id }}",
+        "flowId": "={{ $('collectVFSFile').item.json.flow_id }}",
+        "passwordProtectedZip": true
+      },
+      "name": "downloadFlowFile \u2014 all",
+      "type": "n8n-nodes-velociraptor.velociraptor",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        304
+      ],
+      "id": "dff"
+    },
+    {
+      "parameters": {
+        "operation": "downloadFlowFile",
+        "clientId": "={{ $('collectVFSFile').item.json.client_id }}",
+        "flowId": "={{ $('collectVFSFile').item.json.flow_id }}",
+        "filePathFilter": "/etc/hostname"
+      },
+      "name": "downloadFlowFile \u2014 filtered",
+      "type": "n8n-nodes-velociraptor.velociraptor",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        512
+      ],
+      "id": "dff2"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        144
+      ],
+      "name": "When clicking \u2018Execute workflow\u2019",
+      "id": "e8738125-089c-4845-8586-8304d16106e1"
+    },
+    {
+      "name": "listClients \u2014 find linux host",
+      "type": "n8n-nodes-velociraptor.velociraptor",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        -80
+      ],
+      "parameters": {
+        "operation": "listClients",
+        "lastSeenSeconds": 3600,
+        "osFilter": "linux",
+        "hostnameFilter": "",
+        "labelFilter": ""
+      },
+      "id": "ebc6442b-c84c-4186-af4c-d682bdf86668"
+    },
+    {
+      "name": "Limit \u2014 first linux host",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        1900,
+        -80
+      ],
+      "parameters": {
+        "maxItems": 1
+      },
+      "id": "dd76b032-6479-4808-847d-14cfba1a7056"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "collectVFSFile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "collectVFSFile": {
+      "main": [
+        [
+          {
+            "node": "Wait 25s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 25s": {
+      "main": [
+        [
+          {
+            "node": "getFlowStatus (VFS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "getFlowStatus (VFS)": {
+      "main": [
+        [
+          {
+            "node": "listFlowUploads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "listFlowUploads": {
+      "main": [
+        [
+          {
+            "node": "downloadFlowFile \u2014 all",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "downloadFlowFile \u2014 filtered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking \u2018Execute workflow\u2019": {
+      "main": [
+        [
+          {
+            "node": "collectVFSFile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "listClients \u2014 find linux host",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "listClients \u2014 find linux host": {
+      "main": [
+        [
+          {
+            "node": "Limit \u2014 first linux host",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit \u2014 first linux host": {
+      "main": [
+        [
+          {
+            "node": "collectVFSFile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "meta": {
+    "instanceId": ""
+  }
+}
