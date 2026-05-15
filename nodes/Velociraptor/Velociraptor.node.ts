@@ -760,39 +760,59 @@ export class Velociraptor implements INodeType {
           const flowId = this.getNodeParameter('flowId', i) as string;
           const artifactSource = (this.getNodeParameter('artifactSource', i) as string).trim();
 
-          if (artifactSource) {
-            const vql =
-              `SELECT * FROM source(` +
-              `client_id=${JSON.stringify(clientId)}, ` +
-              `flow_id=${JSON.stringify(flowId)}, ` +
-              `artifact=${JSON.stringify(artifactSource)}` +
-              `)`;
-            rows = await runVQL(config, vql);
+          // Determine which sources to query.
+          // - No artifactSource: all sources from the flow
+          // - artifactSource contains '/': specific Artifact/Source path — query directly
+          // - artifactSource without '/': artifact name only — enumerate and filter by prefix
+          let sourcesToQuery: string[];
+
+          if (artifactSource.includes('/')) {
+            sourcesToQuery = [artifactSource];
           } else {
             const flowVql =
               `SELECT artifacts_with_results FROM flows(` +
               `client_id=${JSON.stringify(clientId)}, ` +
               `flow_id=${JSON.stringify(flowId)}` +
               `)`;
-            let artifactSources: string[] = [];
+            let allSources: string[] = [];
             for (let attempt = 0; attempt < 5; attempt++) {
               const flowResult = await runVQL(config, flowVql);
-              artifactSources = (flowResult[0]?.artifacts_with_results as string[]) || [];
-              if (artifactSources.length) break;
+              allSources = (flowResult[0]?.artifacts_with_results as string[]) || [];
+              if (allSources.length) break;
               if (attempt < 4) await new Promise((r) => setTimeout(r, 3000));
             }
+            sourcesToQuery = artifactSource
+              ? allSources.filter((s) => s === artifactSource || s.startsWith(`${artifactSource}/`))
+              : allSources;
+          }
 
-            rows = [];
-            for (const src of artifactSources) {
-              const srcVql =
-                `SELECT * FROM source(` +
-                `client_id=${JSON.stringify(clientId)}, ` +
-                `flow_id=${JSON.stringify(flowId)}, ` +
-                `artifact=${JSON.stringify(src)}` +
-                `)`;
-              const srcRows = await runVQL(config, srcVql);
-              rows.push(...srcRows);
-            }
+          // Query each source and return one hierarchical item per source.
+          rows = [];
+          for (const src of sourcesToQuery) {
+            const slashIdx = src.indexOf('/');
+            const artifactName = slashIdx >= 0 ? src.substring(0, slashIdx) : src;
+            const srcVql =
+              `SELECT * FROM source(` +
+              `client_id=${JSON.stringify(clientId)}, ` +
+              `flow_id=${JSON.stringify(flowId)}, ` +
+              `artifact=${JSON.stringify(src)}` +
+              `)`;
+            const srcRows = await runVQL(config, srcVql);
+            rows.push({
+              artifact: artifactName,
+              source: src,
+              result_count: srcRows.length,
+              rows: srcRows,
+            });
+          }
+
+          if (rows.length === 0) {
+            rows = [{
+              client_id: clientId,
+              flow_id: flowId,
+              artifact: artifactSource || null,
+              message: 'No results found',
+            }];
           }
         }
 
