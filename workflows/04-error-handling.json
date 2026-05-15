@@ -6,30 +6,30 @@
         "path": "velo-test-error",
         "options": {}
       },
+      "id": "webhook",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
         0,
         0
-      ],
-      "id": "webhook"
+      ]
     },
     {
       "parameters": {
         "operation": "collectArtifact",
-        "clientId": "C.cf621d8ff23231a9",
-        "artifactName": "Generic.Client.Info",
+        "clientId": "={{ $json.client_id }}",
+        "artifactName": "=Generic.Client.Info",
         "artifactParameters": "this is not valid json { broken }"
       },
+      "id": "ca-err",
       "name": "collectArtifact \u2014 INVALID JSON",
       "type": "n8n-nodes-velociraptor.velociraptor",
       "typeVersion": 1,
       "position": [
-        240,
-        0
-      ],
-      "id": "ca-err"
+        640,
+        -96
+      ]
     },
     {
       "parameters": {},
@@ -39,8 +39,34 @@
         0,
         -144
       ],
-      "name": "When clicking \u2018Execute workflow\u2019",
-      "id": "d40691ef-9a78-4c8e-bff2-5114aba898ec"
+      "id": "d40691ef-9a78-4c8e-bff2-5114aba898ec",
+      "name": "When clicking \u2018Execute workflow\u2019"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        432,
+        -96
+      ],
+      "id": "f8ebc1f3-a8c7-43c5-a134-3a22cb7a398b",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "operation": "listClients",
+        "lastSeenSeconds": 600,
+        "osFilter": "linux"
+      },
+      "type": "n8n-nodes-velociraptor.velociraptor",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -96
+      ],
+      "id": "8324d2c1-d474-413f-936a-5c36ca3bb8ee",
+      "name": "Velociraptor"
     }
   ],
   "connections": {
@@ -48,7 +74,7 @@
       "main": [
         [
           {
-            "node": "collectArtifact \u2014 INVALID JSON",
+            "node": "Velociraptor",
             "type": "main",
             "index": 0
           }
@@ -59,7 +85,29 @@
       "main": [
         [
           {
+            "node": "Velociraptor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
             "node": "collectArtifact \u2014 INVALID JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Velociraptor": {
+      "main": [
+        [
+          {
+            "node": "Limit",
             "type": "main",
             "index": 0
           }

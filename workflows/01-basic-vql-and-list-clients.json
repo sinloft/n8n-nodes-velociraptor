@@ -6,41 +6,41 @@
         "path": "velo-test-basic",
         "options": {}
       },
+      "id": "webhook",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
         -240,
         704
-      ],
-      "id": "webhook"
+      ]
     },
     {
       "parameters": {
         "vql": "SELECT client_id, os_info.hostname AS hostname, os_info.system AS os, last_seen_at, labels FROM clients()"
       },
+      "id": "vql1",
       "name": "Execute VQL: list clients",
       "type": "n8n-nodes-velociraptor.velociraptor",
       "typeVersion": 1,
       "position": [
         208,
         112
-      ],
-      "id": "vql1"
+      ]
     },
     {
       "parameters": {
         "operation": "listClients",
         "lastSeenSeconds": 0
       },
+      "id": "lc1",
       "name": "listClients \u2014 no filter",
       "type": "n8n-nodes-velociraptor.velociraptor",
       "typeVersion": 1,
       "position": [
         208,
         304
-      ],
-      "id": "lc1"
+      ]
     },
     {
       "parameters": {
@@ -48,14 +48,14 @@
         "lastSeenSeconds": 0,
         "hostnameFilter": "velo-client"
       },
+      "id": "lc3",
       "name": "listClients \u2014 hostname=velo-client",
       "type": "n8n-nodes-velociraptor.velociraptor",
       "typeVersion": 1,
       "position": [
         208,
         880
-      ],
-      "id": "lc3"
+      ]
     },
     {
       "parameters": {
@@ -63,14 +63,14 @@
         "hostnameFilter": "velo-client",
         "osFilter": "linux"
       },
+      "id": "lc4",
       "name": "listClients \u2014 combined hostname+OS",
       "type": "n8n-nodes-velociraptor.velociraptor",
       "typeVersion": 1,
       "position": [
         208,
         1072
-      ],
-      "id": "lc4"
+      ]
     },
     {
       "parameters": {},
@@ -80,8 +80,8 @@
         -240,
         464
       ],
-      "name": "When clicking \u2018Execute workflow\u2019",
-      "id": "9fb4e4de-ae32-4883-92b0-ed534f56d6ab"
+      "id": "9fb4e4de-ae32-4883-92b0-ed534f56d6ab",
+      "name": "When clicking \u2018Execute workflow\u2019"
     },
     {
       "parameters": {
@@ -89,14 +89,14 @@
         "lastSeenSeconds": 0,
         "osFilter": "d"
       },
+      "id": "lc2",
       "name": "listClients \u2014 OS=linux or OS=d (for darwin substrings are ok)",
       "type": "n8n-nodes-velociraptor.velociraptor",
       "typeVersion": 1,
       "position": [
         208,
         496
-      ],
-      "id": "lc2"
+      ]
     },
     {
       "parameters": {
@@ -105,14 +105,14 @@
         "labelFilter": "test",
         "osFilter": "linux"
       },
+      "id": "ba2c82cd-8e50-47fa-800c-3fedc7c9946c",
       "name": "listClients \u2014 combined hostname+OS + label",
       "type": "n8n-nodes-velociraptor.velociraptor",
       "typeVersion": 1,
       "position": [
         208,
         1264
-      ],
-      "id": "ba2c82cd-8e50-47fa-800c-3fedc7c9946c"
+      ]
     },
     {
       "parameters": {
@@ -120,14 +120,14 @@
         "lastSeenSeconds": 0,
         "osFilter": "d"
       },
+      "id": "62a6cdb0-11a3-48f0-bcc5-9275a7023ced",
       "name": "listClients \u2014 OS=d (for darwin substrings are ok)",
       "type": "n8n-nodes-velociraptor.velociraptor",
       "typeVersion": 1,
       "position": [
         208,
         688
-      ],
-      "id": "62a6cdb0-11a3-48f0-bcc5-9275a7023ced"
+      ]
     }
   ],
   "connections": {
