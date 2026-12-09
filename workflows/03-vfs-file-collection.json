@@ -1,5 +1,5 @@
 {
-  "name": "Velociraptor Example 3 \u2014 VFS File Collection and Download",
+  "name": "Velociraptor Example 3 — VFS File Collection and Download",
   "nodes": [
     {
       "parameters": {
@@ -18,28 +18,19 @@
     {
       "parameters": {
         "operation": "collectVFSFile",
-        "clientId": "={{ $('Limit \u2014 first linux host').item.json.client_id }}",
-        "filePath": "/etc/hostname"
+        "clientId": "={{ $('Limit — first linux host').item.json.client_id }}",
+        "filePath": "/etc/hostname",
+        "options": {
+          "waitForCompletion": true,
+          "maxWaitSeconds": 120
+        }
       },
       "id": "cvfs",
       "name": "collectVFSFile",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
-      "position": [
-        592,
-        16
-      ]
-    },
-    {
-      "parameters": {
-        "amount": 25
-      },
-      "id": "w3",
-      "name": "Wait 25s",
-      "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        816,
+        592,
         16
       ]
     },
@@ -52,7 +43,7 @@
       "id": "gs3",
       "name": "getFlowStatus (VFS)",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1040,
         16
@@ -67,7 +58,7 @@
       "id": "lfu",
       "name": "listFlowUploads",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1264,
         16
@@ -81,9 +72,9 @@
         "passwordProtectedZip": true
       },
       "id": "dff",
-      "name": "downloadFlowFile \u2014 all",
+      "name": "downloadFlowFile — all",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1488,
         -80
@@ -97,9 +88,9 @@
         "filePathFilter": "/etc/hostname"
       },
       "id": "dff2",
-      "name": "downloadFlowFile \u2014 filtered",
+      "name": "downloadFlowFile — filtered",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1488,
         112
@@ -114,7 +105,7 @@
         -80
       ],
       "id": "e8738125-089c-4845-8586-8304d16106e1",
-      "name": "When clicking \u2018Execute workflow\u2019"
+      "name": "When clicking ‘Execute workflow’"
     },
     {
       "parameters": {
@@ -123,9 +114,9 @@
         "osFilter": "linux"
       },
       "id": "ebc6442b-c84c-4186-af4c-d682bdf86668",
-      "name": "listClients \u2014 find linux host",
+      "name": "listClients — find linux host",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         144,
         16
@@ -134,7 +125,7 @@
     {
       "parameters": {},
       "id": "dd76b032-6479-4808-847d-14cfba1a7056",
-      "name": "Limit \u2014 first linux host",
+      "name": "Limit — first linux host",
       "type": "n8n-nodes-base.limit",
       "typeVersion": 1,
       "position": [
@@ -148,7 +139,7 @@
       "main": [
         [
           {
-            "node": "listClients \u2014 find linux host",
+            "node": "listClients — find linux host",
             "type": "main",
             "index": 0
           }
@@ -156,17 +147,6 @@
       ]
     },
     "collectVFSFile": {
-      "main": [
-        [
-          {
-            "node": "Wait 25s",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Wait 25s": {
       "main": [
         [
           {
@@ -192,52 +172,41 @@
       "main": [
         [
           {
-            "node": "downloadFlowFile \u2014 all",
+            "node": "downloadFlowFile — all",
             "type": "main",
             "index": 0
           },
           {
-            "node": "downloadFlowFile \u2014 filtered",
+            "node": "downloadFlowFile — filtered",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "When clicking \u2018Execute workflow\u2019": {
+    "When clicking ‘Execute workflow’": {
       "main": [
         [
           {
-            "node": "listClients \u2014 find linux host",
+            "node": "listClients — find linux host",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "When clicking 'Execute workflow'": {
+    "listClients — find linux host": {
       "main": [
         [
           {
-            "node": "listClients \u2014 find linux host",
+            "node": "Limit — first linux host",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "listClients \u2014 find linux host": {
-      "main": [
-        [
-          {
-            "node": "Limit \u2014 first linux host",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Limit \u2014 first linux host": {
+    "Limit — first linux host": {
       "main": [
         [
           {

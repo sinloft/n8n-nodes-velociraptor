@@ -1,0 +1,51 @@
+# Stages a release on npm with trusted publishing (OIDC): no npm token is stored
+# anywhere, and the trusted publisher may only *stage* (direct publish is off), so
+# every version needs a 2FA approval on npmjs.com before it goes live.
+# npmjs.com → package → Settings → Trusted Publisher must point at this repo,
+# this exact file name (publish.yml) and environment "npm".
+# Triggered by pushing a tag like v0.3.0.
+name: Publish to npm
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest # trusted publishing needs GitHub-hosted runners
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # lets npm verify this workflow run (OIDC) and sign provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Check tag matches package.json version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version}"
+            exit 1
+          fi
+
+      # Staged publishing needs npm >= 11.15.0; pin an exact version rather than
+      # depending on whatever npm ships with the runner's Node.
+      - name: Install npm 12.2.3
+        run: npm install -g npm@12.2.3 && npm --version
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+      # Staged, not direct: the version only goes live after the maintainer
+      # approves it on npmjs.com (or `npm stage approve <id>`) with 2FA.
+      - name: Stage release on npm (approve on npmjs.com)
+        run: npm stage publish

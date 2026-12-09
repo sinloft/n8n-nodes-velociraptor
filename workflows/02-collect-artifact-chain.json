@@ -1,5 +1,5 @@
 {
-  "name": "Velociraptor Example 2 \u2014 Collect Artifact Chain",
+  "name": "Velociraptor Example 2 — Collect Artifact Chain",
   "nodes": [
     {
       "parameters": {
@@ -17,27 +17,14 @@
     },
     {
       "parameters": {
-        "amount": 12
-      },
-      "id": "w1",
-      "name": "Wait 12s",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [
-        880,
-        48
-      ]
-    },
-    {
-      "parameters": {
         "operation": "getFlowStatus",
-        "clientId": "={{ $('collectArtifact \u2014 no params').item.json.client_id }}",
-        "flowId": "={{ $('collectArtifact \u2014 no params').item.json.flow_id }}"
+        "clientId": "={{ $('collectArtifact — no params').item.json.client_id }}",
+        "flowId": "={{ $('collectArtifact — no params').item.json.flow_id }}"
       },
       "id": "gs1",
       "name": "getFlowStatus",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1104,
         48
@@ -46,13 +33,13 @@
     {
       "parameters": {
         "operation": "getFlowResults",
-        "clientId": "={{ $('collectArtifact \u2014 no params').item.json.client_id }}",
-        "flowId": "={{ $('collectArtifact \u2014 no params').item.json.flow_id }}"
+        "clientId": "={{ $('collectArtifact — no params').item.json.client_id }}",
+        "flowId": "={{ $('collectArtifact — no params').item.json.flow_id }}"
       },
       "id": "gr1",
-      "name": "getFlowResults \u2014 all sources",
+      "name": "getFlowResults — all sources",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1328,
         -144
@@ -61,14 +48,14 @@
     {
       "parameters": {
         "operation": "getFlowResults",
-        "clientId": "={{ $('collectArtifact \u2014 no params').item.json.client_id }}",
-        "flowId": "={{ $('collectArtifact \u2014 no params').item.json.flow_id }}",
+        "clientId": "={{ $('collectArtifact — no params').item.json.client_id }}",
+        "flowId": "={{ $('collectArtifact — no params').item.json.flow_id }}",
         "artifactSource": "Generic.Client.Info/BasicInformation"
       },
       "id": "gr2",
-      "name": "getFlowResults \u2014 specific source",
+      "name": "getFlowResults — specific source",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1328,
         48
@@ -77,14 +64,14 @@
     {
       "parameters": {
         "operation": "getFlowResults",
-        "clientId": "={{ $('collectArtifact \u2014 no params').item.json.client_id }}",
-        "flowId": "={{ $('collectArtifact \u2014 no params').item.json.flow_id }}",
+        "clientId": "={{ $('collectArtifact — no params').item.json.client_id }}",
+        "flowId": "={{ $('collectArtifact — no params').item.json.flow_id }}",
         "artifactSource": "Generic.Client.Info"
       },
       "id": "gr3",
-      "name": "getFlowResults \u2014 artifact only",
+      "name": "getFlowResults — artifact only",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1328,
         240
@@ -93,14 +80,18 @@
     {
       "parameters": {
         "operation": "collectArtifact",
-        "clientId": "={{ $('Limit \u2014 first linux host').item.json.client_id }}",
+        "clientId": "={{ $('Limit — first linux host').item.json.client_id }}",
         "artifactName": "System.VFS.DownloadFile",
-        "artifactParameters": "{\"Components\":[\"etc\",\"hostname\"],\n\"Accessor\": \"auto\"}"
+        "artifactParameters": "{\"Components\":[\"etc\",\"hostname\"],\n\"Accessor\": \"auto\"}",
+        "options": {
+          "waitForCompletion": true,
+          "maxWaitSeconds": 120
+        }
       },
       "id": "ca2",
-      "name": "collectArtifact \u2014 with JSON params",
+      "name": "collectArtifact — with JSON params",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         656,
         432
@@ -108,27 +99,14 @@
     },
     {
       "parameters": {
-        "amount": 8
-      },
-      "id": "w2",
-      "name": "Wait 8s (params test)",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [
-        880,
-        432
-      ]
-    },
-    {
-      "parameters": {
         "operation": "getFlowStatus",
-        "clientId": "={{ $('collectArtifact \u2014 with JSON params').item.json.client_id }}",
-        "flowId": "={{ $('collectArtifact \u2014 with JSON params').item.json.flow_id }}"
+        "clientId": "={{ $('collectArtifact — with JSON params').item.json.client_id }}",
+        "flowId": "={{ $('collectArtifact — with JSON params').item.json.flow_id }}"
       },
       "id": "gs2",
       "name": "getFlowStatus (params flow)",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1104,
         432
@@ -143,18 +121,18 @@
         176
       ],
       "id": "e3d00bf2-03a3-4f53-bcee-0cdff83efcc9",
-      "name": "When clicking \u2018Execute workflow\u2019"
+      "name": "When clicking ‘Execute workflow’"
     },
     {
       "parameters": {
         "operation": "getFlowResults",
-        "clientId": "={{ $('collectArtifact \u2014 with JSON params').item.json.client_id }}",
-        "flowId": "={{ $('collectArtifact \u2014 with JSON params').item.json.flow_id }}"
+        "clientId": "={{ $('collectArtifact — with JSON params').item.json.client_id }}",
+        "flowId": "={{ $('collectArtifact — with JSON params').item.json.flow_id }}"
       },
       "id": "0ef1886b-1fcf-4b90-959a-a50ddd75a1aa",
-      "name": "getFlowResults \u2014 all sources1",
+      "name": "getFlowResults — all sources1",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         1328,
         432
@@ -163,13 +141,17 @@
     {
       "parameters": {
         "operation": "collectArtifact",
-        "clientId": "={{ $('Limit \u2014 first linux host').item.json.client_id }}",
-        "artifactName": "Generic.Client.Info"
+        "clientId": "={{ $('Limit — first linux host').item.json.client_id }}",
+        "artifactName": "Generic.Client.Info",
+        "options": {
+          "waitForCompletion": true,
+          "maxWaitSeconds": 120
+        }
       },
       "id": "01dbad40-4510-4048-8dd0-fc1b4bd03dbc",
-      "name": "collectArtifact \u2014 no params",
+      "name": "collectArtifact — no params",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         656,
         48
@@ -182,9 +164,9 @@
         "osFilter": "linux"
       },
       "id": "3bee6b6d-0bc1-4665-8746-944c4fb45e30",
-      "name": "listClients \u2014 find linux host",
+      "name": "listClients — find linux host",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         208,
         96
@@ -193,7 +175,7 @@
     {
       "parameters": {},
       "id": "9f7be615-7d92-450a-bcae-678da0393a5c",
-      "name": "Limit \u2014 first linux host",
+      "name": "Limit — first linux host",
       "type": "n8n-nodes-base.limit",
       "typeVersion": 1,
       "position": [
@@ -207,18 +189,7 @@
       "main": [
         [
           {
-            "node": "listClients \u2014 find linux host",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Wait 12s": {
-      "main": [
-        [
-          {
-            "node": "getFlowStatus",
+            "node": "listClients — find linux host",
             "type": "main",
             "index": 0
           }
@@ -229,45 +200,34 @@
       "main": [
         [
           {
-            "node": "getFlowResults \u2014 all sources",
+            "node": "getFlowResults — all sources",
             "type": "main",
             "index": 0
           },
           {
-            "node": "getFlowResults \u2014 specific source",
+            "node": "getFlowResults — specific source",
             "type": "main",
             "index": 0
           },
           {
-            "node": "getFlowResults \u2014 artifact only",
+            "node": "getFlowResults — artifact only",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "getFlowResults \u2014 all sources": {
+    "getFlowResults — all sources": {
       "main": [
         []
       ]
     },
-    "getFlowResults \u2014 specific source": {
+    "getFlowResults — specific source": {
       "main": [
         []
       ]
     },
-    "collectArtifact \u2014 with JSON params": {
-      "main": [
-        [
-          {
-            "node": "Wait 8s (params test)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Wait 8s (params test)": {
+    "collectArtifact — with JSON params": {
       "main": [
         [
           {
@@ -278,11 +238,11 @@
         ]
       ]
     },
-    "When clicking \u2018Execute workflow\u2019": {
+    "When clicking ‘Execute workflow’": {
       "main": [
         [
           {
-            "node": "listClients \u2014 find linux host",
+            "node": "listClients — find linux host",
             "type": "main",
             "index": 0
           }
@@ -293,56 +253,45 @@
       "main": [
         [
           {
-            "node": "getFlowResults \u2014 all sources1",
+            "node": "getFlowResults — all sources1",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "collectArtifact \u2014 no params": {
+    "collectArtifact — no params": {
       "main": [
         [
           {
-            "node": "Wait 12s",
+            "node": "getFlowStatus",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "When clicking 'Execute workflow'": {
+    "listClients — find linux host": {
       "main": [
         [
           {
-            "node": "listClients \u2014 find linux host",
+            "node": "Limit — first linux host",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "listClients \u2014 find linux host": {
+    "Limit — first linux host": {
       "main": [
         [
           {
-            "node": "Limit \u2014 first linux host",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Limit \u2014 first linux host": {
-      "main": [
-        [
-          {
-            "node": "collectArtifact \u2014 no params",
+            "node": "collectArtifact — no params",
             "type": "main",
             "index": 0
           },
           {
-            "node": "collectArtifact \u2014 with JSON params",
+            "node": "collectArtifact — with JSON params",
             "type": "main",
             "index": 0
           }

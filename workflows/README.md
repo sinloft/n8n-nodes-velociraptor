@@ -34,11 +34,12 @@ Shows the full artifact collection lifecycle:
 2. `Limit` — takes the first matching host
 3. `collectArtifact` (two parallel branches):
    - **no params** — collects `Generic.Client.Info` with default parameters
-   - **with JSON params** — collects `Generic.Client.Info` with explicit JSON parameter override
-4. `getFlowStatus` — polls until the collection flow completes
+   - **with JSON params** — collects `System.VFS.DownloadFile` with JSON parameters (`Components` as an array, `Accessor`)
+   Both use **Options → Wait for Completion**, so they only continue once the flow is `FINISHED` (or `ERROR`)
+4. `getFlowStatus` — shows the final flow state and counters
 5. `getFlowResults` — retrieves results with hierarchical artifact/source structure
 
-Demonstrates: dynamic client selection, parallel artifact collection, status polling, hierarchical result output.
+Demonstrates: dynamic client selection, parallel artifact collection, waiting for completion, hierarchical result output.
 
 ---
 
@@ -48,14 +49,14 @@ Demonstrates: dynamic client selection, parallel artifact collection, status pol
 Shows how to collect a file from a remote host via the VFS:
 1. `listClients` — finds a recently active Linux host
 2. `Limit` — takes the first matching host
-3. `collectVFSFile` — triggers collection of `/etc/hostname` from the client
-4. `getFlowStatus` — polls until the upload flow completes
+3. `collectVFSFile` — collects `/etc/hostname` from the client and waits for completion
+4. `getFlowStatus` — shows the final flow state
 5. `listFlowUploads` — lists files uploaded by the flow
 6. `downloadFlowFile` (two branches):
    - **all** — downloads every uploaded file
    - **filtered** — downloads only `/etc/hostname` by path filter
 
-Demonstrates: VFS file collection, upload listing, binary file download with path filtering.
+Demonstrates: VFS file collection, upload listing, binary file download (plain and password-protected ZIP) with path filtering.
 
 ---
 
@@ -63,15 +64,16 @@ Demonstrates: VFS file collection, upload listing, binary file download with pat
 **Velociraptor Example 4 — Error Handling**
 
 Shows how to handle API errors gracefully:
-- Intentionally calls `getFlowResults` with an invalid/nonexistent flow ID
-- The error output branch captures the failure and formats a readable error message
+- Intentionally calls `collectArtifact` with invalid JSON parameters, so the execution fails with a clear message
+- Set the node's **Settings → On Error** to *Continue (using error output)* to route such failures to an error branch instead
 
-Demonstrates: connecting the error output of Velociraptor nodes, building resilient workflows that don't halt on API failures.
+Demonstrates: how node errors surface, and how to make workflows resilient to API failures.
 
 ---
 
 ## Prerequisites
 
 - Velociraptor server accessible from the n8n instance (gRPC port, default 8001)
-- A valid API key or mTLS certificate configured in the **Velociraptor API** credential
-- At least one enrolled client (Linux host) active within the last hour for workflows 02 and 03
+- An `api_client.yaml` configured in the **Velociraptor API** credential. On Velociraptor ≥ 0.77.4 the API user needs the `api` role (see the main README)
+- At least one enrolled Linux client seen within the last 10 minutes for workflows 02 and 03
+- Workflows use node version 1.1 (Velociraptor node package ≥ 0.3.0)
