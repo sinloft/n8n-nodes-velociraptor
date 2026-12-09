@@ -3,138 +3,166 @@
 > **⚠️ WARNING: AI-GENERATED CODE — NOT PRODUCTION-READY**
 > This package was generated with AI assistance and is known to contain bugs. It is provided as-is for experimental and testing purposes only. Do NOT use in production environments. No support or warranty is provided.
 
-An [n8n](https://n8n.io) community node for interacting with the [Velociraptor](https://docs.velociraptor.app) DFIR platform via its gRPC API.
+An [n8n](https://n8n.io) community node for the [Velociraptor](https://docs.velociraptor.app) DFIR platform, using Velociraptor's gRPC API (mTLS).
 
 ## Features
 
-- **Execute VQL** — Run any Velociraptor Query Language (VQL) query against your server
-- **List Clients** — Retrieve enrolled clients, optionally filtered by OS, hostname, label, or last-seen time
-- **Collect Artifact** — Trigger an artifact collection on a client with optional JSON parameters
-- **Collect VFS File** — Trigger collection of a specific file path from a client via the VFS
-- **Get Flow Status** — Poll the status of a collection flow until it completes or errors
-- **Get Flow Results** — Retrieve results of a completed flow; returns one item per artifact source with shape `{ artifact, source, result_count, rows }`
-- **List Flow Uploads** — List files uploaded by a VFS collection flow
-- **Download Flow File** — Download an uploaded file from a flow as binary data, optionally filtered by path
+- **Execute VQL**: run any VQL query on the server. **Query Parameters** pass n8n values into the query as VQL variables, so they are never parsed as VQL (no injection).
+- **List Clients**: list enrolled clients, optionally filtered by last-seen time, hostname, label or OS.
+- **Collect Artifact**: start any artifact collection (e.g. `Linux.Memory.AVML`, `Windows.Memory.Acquisition`, `Windows.KapeFiles.Targets`) with optional JSON parameters. You can optionally **wait for completion**.
+- **Collect VFS File**: collect a single file from a client by path, with a choice of accessor (`auto`, `file`, `ntfs`). This can also wait for completion.
+- **Get Flow Status**: get a flow's state (`WAITING`, `RUNNING`, `FINISHED`, `ERROR`) with counters and the error status.
+- **Get Flow Results**: get a flow's results as one item per artifact source: `{ artifact, source, result_count, rows }`.
+- **List Flow Uploads**: list the files a flow uploaded.
+- **Download Flow File**: download uploaded files as n8n binary data. Downloads are streamed, so multi-GB memory images don't need to fit in RAM. You can optionally wrap files in a password-protected ZIP (`infected`).
+
+VQL errors reported by the server (e.g. a misspelled plugin) fail the node with the server's message instead of silently returning no rows. All operations support **Continue On Fail** / error outputs and item linking (`pairedItem`). The node can also be used as an **AI Agent tool**.
+
+## Compatibility
+
+| Component | Tested with | Supported |
+|---|---|---|
+| n8n | 2.50.8 | 1.x and 2.x (node versions 1 and 1.1) |
+| Node.js | 24.23 (as required by n8n 2.50) | ≥ 22 |
+| Velociraptor server | 0.77.4 | ≥ 0.7 (also tested against 0.75.1) |
+| Velociraptor clients | 0.77.4 (Linux) | any version the server supports |
+
+## Upgrading to Velociraptor 0.77.4: grant the `api` role
+
+**Velociraptor 0.77.4 removed `ANY_QUERY` from the `administrator` role.** An API client created with `--role administrator` (as earlier versions of this README said) now fails with:
+
+```
+Permission denied: User <name> requires permission ANY_QUERY to run queries
+```
+
+Add the `api` role to every API user that n8n uses. Either run this in a server notebook (it takes effect immediately):
+
+```vql
+SELECT user_grant(user="n8n-automation", roles=["administrator", "api"]) FROM scope()
+```
+
+or run this on the server, then restart the Velociraptor service:
+
+```bash
+velociraptor --config /etc/velociraptor/server.config.yaml acl grant n8n-automation --role administrator,api
+```
 
 ## Prerequisites
 
-- A running Velociraptor server with the API enabled
-- An `apiclient.yaml` generated from your Velociraptor server (contains mTLS certificates)
-- n8n >= 1.0.0
-- Node.js >= 18.0.0
+- A Velociraptor server with the API enabled (default port 8001)
+- An `api_client.yaml` generated on that server
+- n8n with community packages enabled. n8n warns that `N8N_UNVERIFIED_PACKAGES_ENABLED` will default to `false` in a future release, so set it to `true` explicitly to keep this (unverified) package installable.
 
-### Generate an API client certificate
-
-On your Velociraptor server:
+### Create an API client
 
 ```bash
 velociraptor --config /etc/velociraptor/server.config.yaml config api_client \
   --name n8n-automation \
-  --role administrator \
+  --role administrator,api \
   api_client.yaml
 ```
 
-Keep this file secure — it grants API access to your Velociraptor server.
+Keep this file secret: it grants administrator access to your Velociraptor server and every endpoint. Never commit it.
 
 ## Installation
 
-### Via n8n Community Nodes UI (recommended)
+### Via the n8n Community Nodes UI
 
-1. Open your n8n instance
-2. Go to **Settings → Community Nodes**
-3. Click **Install a community node**
-4. Enter: `n8n-nodes-velociraptor`
-5. Click **Install**
+1. Go to **Settings → Community Nodes**
+2. Click **Install a community node**
+3. Enter `n8n-nodes-velociraptor` and click **Install**
 
-### Via npm (self-hosted n8n)
+### Via npm (self-hosted)
 
 ```bash
-npm install n8n-nodes-velociraptor
+cd ~/.n8n/nodes && npm install n8n-nodes-velociraptor
 ```
 
-Then restart your n8n instance.
+Then restart n8n.
 
-## Credentials Setup
+> This node needs runtime dependencies (`@grpc/grpc-js`, `protobufjs`, `js-yaml`) for the gRPC API. It therefore runs on self-hosted n8n only, not on n8n Cloud.
 
-After installation, add a **Velociraptor API** credential in n8n:
+## Credentials
 
-### Option A — YAML Content (recommended)
+Create a **Velociraptor API** credential and click **Test** to check the connection and permissions.
 
-Paste the full contents of your `apiclient.yaml` file into the credential. This is the easiest method.
+- **YAML Content** (recommended): paste the whole `api_client.yaml`.
+- **Manual Configuration**: enter the API address (`host:8001`), CA certificate, client certificate and client private key individually.
+- **TLS Server Name** (optional): leave as `VelociraptorServer` unless your deployment uses a custom server certificate.
 
-### Option B — Manual Configuration
-
-Enter the following fields individually:
-
-| Field | Description |
-|---|---|
-| API URL | e.g. `dns:///your-server:8001` |
-| CA Certificate | PEM-encoded CA cert from apiclient.yaml |
-| Client Certificate | PEM-encoded client cert |
-| Client Private Key | PEM-encoded client private key |
-
-## Example Workflows
-
-The `workflows/` directory contains four importable n8n workflows demonstrating the main features. See [`workflows/README.md`](workflows/README.md) for import instructions and descriptions.
+The *HTTP API Username/Password* fields from 0.2.x were unused and have been removed. Existing credentials keep working.
 
 ## Usage
 
-### Execute VQL
-
-Run arbitrary VQL queries. Returns all result rows as n8n items.
+### Execute VQL with parameters
 
 ```vql
-SELECT client_id, os_info.hostname AS hostname, last_seen_at
-FROM clients()
-LIMIT 10
+SELECT client_id, os_info.hostname AS hostname
+FROM clients(search=Host)
 ```
 
-### List Clients
+Add a Query Parameter named `Host` with the value `{{ $json.hostname }}`. The value reaches VQL as a variable, never as query text.
 
-Lists all enrolled clients. Optionally filter by clients seen within a time window.
+### Collect an artifact and wait for it
 
-### Collect Artifact
+1. **Collect Artifact**: set the client ID and artifact, then under **Options** turn on **Wait for Completion** (default limit 300 s)
+2. **Get Flow Results** or **List Flow Uploads / Download Flow File**, using `{{ $json.flow_id }}`
 
-Trigger an artifact collection (e.g. `Generic.Client.Info`) on a specific client. Returns a `flow_id` to use with the flow status and results operations.
+If the limit is reached, the node returns the current state with `timed_out: true` instead of failing. Without the option, the node returns immediately with `state: "WAITING"`. Velociraptor ≥ 0.77 queues flows in this state until the client picks them up, so poll **Get Flow Status** until it reports `FINISHED` or `ERROR`.
 
-Optional JSON parameters override artifact defaults:
+Artifact parameters are a JSON object. Non-string values such as arrays are sent as JSON:
 
 ```json
-{ "Glob": "/home/*/.bash_history" }
+{ "Components": ["etc", "hostname"], "Accessor": "auto" }
 ```
 
-### Collect VFS File
+### Memory acquisition
 
-Collect a specific file from a client by absolute path (e.g. `/etc/hostname`). Returns a `flow_id` pointing to the upload.
+| OS | Artifact | Notes |
+|---|---|---|
+| Linux | `Linux.Memory.AVML` | Uploads `/memory.lime`. Needs a VM or bare-metal host: containers (LXC/Docker) can't read physical memory and produce an empty image. |
+| Windows | `Windows.Memory.Acquisition` | Uses WinPmem. |
 
-### Get Flow Status / Get Flow Results
+Then use **Download Flow File** (streamed to n8n's binary data store) or keep the image on the server and process it there.
 
-Check on a collection flow or retrieve its results using a `flow_id` (e.g. `F.ABC123`).
+> **AVML tool resolution:** the latest AVML GitHub release (v0.22.0) has no binary assets, so Velociraptor's automatic tool download fails with `Release not found`. Pin a release that has binaries, e.g. on the server:
+> ```bash
+> curl -fLo /opt/velociraptor-tools/avml-v0.21.0 https://github.com/microsoft/avml/releases/download/v0.21.0/avml
+> ```
+> ```vql
+> SELECT inventory_add(tool='avml', file='/opt/velociraptor-tools/avml-v0.21.0', filename='avml',
+>                      version='0.21.0', serve_locally=TRUE) FROM scope()
+> ```
 
-`getFlowResults` returns one n8n item per artifact source with the shape:
+### Get Flow Results
+
+Returns one item per artifact source:
 
 ```json
-{
-  "artifact": "Generic.Client.Info",
-  "source": "Generic.Client.Info/BasicInformation",
-  "result_count": 1,
-  "rows": [{ "... row fields ..." }]
-}
+{ "artifact": "Generic.Client.Info", "source": "Generic.Client.Info/BasicInformation", "result_count": 1, "rows": [ … ] }
 ```
 
-Optionally filter by `artifactSource` — pass `Artifact/Source` for a single source, or just `Artifact` to get all sources under that artifact.
+The optional **Artifact Source** filter takes either `Artifact/Source` for one source or `Artifact` for all of its sources.
 
-### List Flow Uploads / Download Flow File
+### Download Flow File
 
-After a VFS collection completes, `listFlowUploads` returns the uploaded file paths. `downloadFlowFile` downloads the binary content of an uploaded file and outputs it as a binary item in n8n (ready for the Write Binary File node or HTTP Response). An optional path filter restricts downloads to matching file paths.
+Outputs one binary item per uploaded file, with an optional exact-path filter. Turn on **Password-Protected ZIP** to wrap each file in a ZipCrypto archive. ZipCrypto is weak encryption, meant only for safe handling of malware samples, and is limited to 4 GB.
 
-## Compatibility
+## Example workflows
 
-| Component | Version |
-|---|---|
-| n8n | >= 1.0.0 |
-| Node.js | >= 18.0.0 |
-| Velociraptor server | >= 0.7.0 |
+See [`workflows/`](workflows/README.md) for four importable workflows.
+
+## Development
+
+```bash
+npm install
+npm run build        # n8n-node build → dist/
+npm run lint         # n8n community-node lint rules
+npm test             # unit tests
+VELO_API_CLIENT_YAML=/path/to/api_client.yaml VELO_TEST_CLIENT_ID=C.xxxx npm run test:live
+```
+
+`test:live` runs every operation against a real server through the node's `execute()` method. Set `VELO_TEST_MEMORY=1` to also run a memory acquisition.
 
 ## License
 

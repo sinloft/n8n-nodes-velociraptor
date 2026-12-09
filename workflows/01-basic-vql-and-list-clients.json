@@ -1,5 +1,5 @@
 {
-  "name": "Velociraptor Example 1 \u2014 Basic VQL and Client Listing",
+  "name": "Velociraptor Example 1 — Basic VQL and Client Listing",
   "nodes": [
     {
       "parameters": {
@@ -22,7 +22,7 @@
       "id": "vql1",
       "name": "Execute VQL: list clients",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         208,
         112
@@ -34,9 +34,9 @@
         "lastSeenSeconds": 0
       },
       "id": "lc1",
-      "name": "listClients \u2014 no filter",
+      "name": "listClients — no filter",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         208,
         304
@@ -49,9 +49,9 @@
         "hostnameFilter": "velo-client"
       },
       "id": "lc3",
-      "name": "listClients \u2014 hostname=velo-client",
+      "name": "listClients — hostname=velo-client",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         208,
         880
@@ -64,9 +64,9 @@
         "osFilter": "linux"
       },
       "id": "lc4",
-      "name": "listClients \u2014 combined hostname+OS",
+      "name": "listClients — combined hostname+OS",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         208,
         1072
@@ -81,7 +81,7 @@
         464
       ],
       "id": "9fb4e4de-ae32-4883-92b0-ed534f56d6ab",
-      "name": "When clicking \u2018Execute workflow\u2019"
+      "name": "When clicking ‘Execute workflow’"
     },
     {
       "parameters": {
@@ -90,9 +90,9 @@
         "osFilter": "d"
       },
       "id": "lc2",
-      "name": "listClients \u2014 OS=linux or OS=d (for darwin substrings are ok)",
+      "name": "listClients — OS=linux or OS=d (for darwin substrings are ok)",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         208,
         496
@@ -106,9 +106,9 @@
         "osFilter": "linux"
       },
       "id": "ba2c82cd-8e50-47fa-800c-3fedc7c9946c",
-      "name": "listClients \u2014 combined hostname+OS + label",
+      "name": "listClients — combined hostname+OS + label",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         208,
         1264
@@ -121,9 +121,9 @@
         "osFilter": "d"
       },
       "id": "62a6cdb0-11a3-48f0-bcc5-9275a7023ced",
-      "name": "listClients \u2014 OS=d (for darwin substrings are ok)",
+      "name": "listClients — OS=d (for darwin substrings are ok)",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         208,
         688
@@ -140,39 +140,39 @@
             "index": 0
           },
           {
-            "node": "listClients \u2014 no filter",
+            "node": "listClients — no filter",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 OS=linux or OS=d (for darwin substrings are ok)",
+            "node": "listClients — OS=linux or OS=d (for darwin substrings are ok)",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 hostname=velo-client",
+            "node": "listClients — hostname=velo-client",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 combined hostname+OS",
+            "node": "listClients — combined hostname+OS",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 combined hostname+OS + label",
+            "node": "listClients — combined hostname+OS + label",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 OS=d (for darwin substrings are ok)",
+            "node": "listClients — OS=d (for darwin substrings are ok)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "When clicking \u2018Execute workflow\u2019": {
+    "When clicking ‘Execute workflow’": {
       "main": [
         [
           {
@@ -181,32 +181,32 @@
             "index": 0
           },
           {
-            "node": "listClients \u2014 no filter",
+            "node": "listClients — no filter",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 OS=linux or OS=d (for darwin substrings are ok)",
+            "node": "listClients — OS=linux or OS=d (for darwin substrings are ok)",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 hostname=velo-client",
+            "node": "listClients — hostname=velo-client",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 combined hostname+OS",
+            "node": "listClients — combined hostname+OS",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 combined hostname+OS + label",
+            "node": "listClients — combined hostname+OS + label",
             "type": "main",
             "index": 0
           },
           {
-            "node": "listClients \u2014 OS=d (for darwin substrings are ok)",
+            "node": "listClients — OS=d (for darwin substrings are ok)",
             "type": "main",
             "index": 0
           }

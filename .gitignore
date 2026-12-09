@@ -1,6 +1,7 @@
 node_modules/
 dist/
-*.js
-*.js.map
-*.d.ts
 *.tgz
+*.tsbuildinfo
+.env
+*.yaml
+!.github/**/*.yaml

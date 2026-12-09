@@ -1,5 +1,5 @@
 {
-  "name": "Velociraptor Example 4 \u2014 Error Handling",
+  "name": "Velociraptor Example 4 — Error Handling",
   "nodes": [
     {
       "parameters": {
@@ -23,9 +23,9 @@
         "artifactParameters": "this is not valid json { broken }"
       },
       "id": "ca-err",
-      "name": "collectArtifact \u2014 INVALID JSON",
+      "name": "collectArtifact — INVALID JSON",
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         640,
         -96
@@ -40,7 +40,7 @@
         -144
       ],
       "id": "d40691ef-9a78-4c8e-bff2-5114aba898ec",
-      "name": "When clicking \u2018Execute workflow\u2019"
+      "name": "When clicking ‘Execute workflow’"
     },
     {
       "parameters": {},
@@ -60,7 +60,7 @@
         "osFilter": "linux"
       },
       "type": "n8n-nodes-velociraptor.velociraptor",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         224,
         -96
@@ -81,7 +81,7 @@
         ]
       ]
     },
-    "When clicking \u2018Execute workflow\u2019": {
+    "When clicking ‘Execute workflow’": {
       "main": [
         [
           {
@@ -96,7 +96,7 @@
       "main": [
         [
           {
-            "node": "collectArtifact \u2014 INVALID JSON",
+            "node": "collectArtifact — INVALID JSON",
             "type": "main",
             "index": 0
           }
